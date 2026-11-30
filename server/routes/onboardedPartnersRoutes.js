@@ -17,6 +17,7 @@ const forward = (method, path) => async (req, res) => {
       method,
       url: typeof path === "function" ? path(req) : path,
       data: req.body,
+      params: req.query,
     });
     return res.status(response.status).json(response.data);
   } catch (error) {
@@ -29,6 +30,10 @@ const forward = (method, path) => async (req, res) => {
 router.get("/partners", forward("get", "/partners"));
 router.get("/lead-statuses", forward("get", "/lead-statuses"));
 router.patch("/partners/:id", forward("patch", (req) => `/partners/${req.params.id}`));
+
+// Service access requests raised by partners from their own dashboard.
+router.get("/service-access-requests", forward("get", "/service-access-requests"));
+router.patch("/service-access-requests/:id", forward("patch", (req) => `/service-access-requests/${req.params.id}`));
 
 router.get("/follow-ups", forward("get", "/follow-ups"));
 router.post("/follow-ups", forward("post", "/follow-ups"));

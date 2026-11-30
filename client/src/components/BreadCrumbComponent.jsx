@@ -1,6 +1,19 @@
 import React from "react";
 import { Breadcrumbs, Typography, Link } from "@mui/material";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { MASTER_PANEL_MODULES } from "../constants/masterPanelModules";
+
+// Some routes keep a legacy slug for API/access-control compatibility, but the
+// breadcrumb must show the current module name from the sidebar source of truth.
+const MODULE_LABELS_BY_PATH = MASTER_PANEL_MODULES.flatMap((module) =>
+  (module.categories || []).flatMap((category) => category.submenus || []),
+).reduce((labels, submenu) => {
+  const path = String(submenu.route || "")
+    .replace(/^\/dashboard\//, "")
+    .replace(/^\//, "");
+  if (path && !path.includes("/") && submenu.title) labels[path] = submenu.title;
+  return labels;
+}, {});
 
 const breadcrumbSx = {
   "& .MuiBreadcrumbs-ol": {
@@ -273,6 +286,8 @@ const BreadCrumbComponent = () => {
       ? segment === "add"
         ? "Add Product"
         : "Edit Product"
+      : MODULE_LABELS_BY_PATH[path]
+      ? MODULE_LABELS_BY_PATH[path]
       : decodeURIComponent(segment)
           .replace(/-/g, " ")
           .replace(/\b\w/g, (char) => char.toUpperCase())

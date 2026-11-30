@@ -1,13 +1,16 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Calendar,
   CheckCircle2,
+  ChevronDown,
   Clock,
   DollarSign,
+  Eye,
+  FileText,
+  LayoutGrid,
   Mail,
-  Pencil,
   Phone,
   Plus,
   Power,
@@ -18,6 +21,7 @@ import {
 } from "lucide-react";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
+import RequestedPartnerAccess from "../Leads/RequestedPartnerAccess";
 
 // Tracks partners once they've actually joined Partners Panel (via the
 // invite -> register flow in Value Adds Partner Leads) — separate from that
@@ -33,10 +37,30 @@ const VERTICALS = [
 ];
 
 const TOP_TABS = [
-  { key: "all", label: "All Partners" },
-  ...VERTICALS.map((vertical) => ({ key: vertical.service, label: vertical.label })),
-  { key: "follow-ups", label: "Follow-ups" },
-  { key: "commission", label: "Commission" },
+  {
+    key: "all",
+    label: "All Partners",
+    title: "All Partners",
+    description: "Every registered Partners Panel account with service, plan and request details.",
+  },
+  {
+    key: "requests",
+    label: "Requested Services",
+    title: "Requested Services",
+    description: "Partner requests for additional Value Added Services, ready for review.",
+  },
+  {
+    key: "follow-ups",
+    label: "Follow-ups",
+    title: "Follow-ups",
+    description: "Open, overdue and completed follow-ups tracked against partners.",
+  },
+  {
+    key: "commission",
+    label: "Commission",
+    title: "Commission",
+    description: "Commission entries logged against onboarded partners.",
+  },
 ];
 
 const normalize = (value) =>
@@ -70,11 +94,126 @@ const formatRating = (value) => (value === 0 || value ? `${Number(value).toFixed
 const formatResponseTime = (value) => (value === 0 || value ? `${value} min` : "--");
 const formatPlan = (value) => (value ? value.charAt(0).toUpperCase() + value.slice(1) : "Free");
 
+const serviceLabel = (service) => VERTICALS.find((vertical) => vertical.service === service)?.label || service;
+
+const PLAN_OPTIONS = [
+  { value: "all", label: "All Plans" },
+  { value: "free", label: "Free" },
+  { value: "starter", label: "Starter" },
+  { value: "growth", label: "Growth" },
+];
+
+const requestTone = {
+  pending: "border-amber-200 bg-amber-50 text-amber-700",
+  approved: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  rejected: "border-rose-200 bg-rose-50 text-rose-700",
+};
+
+// Mirrors the leads table's Requested Service column: one badge, then a
+// compact "+N more" toggle so multi-service partners stay scannable.
+const ServicesOfferedBadges = ({ services }) => {
+  const [expanded, setExpanded] = useState(false);
+  const labels = (services || []).map(serviceLabel).filter(Boolean);
+  if (!labels.length) return <span className="text-[11px] font-pmedium text-slate-400">--</span>;
+
+  const extraCount = labels.length - 1;
+  const visibleLabels = expanded ? labels : labels.slice(0, 1);
+
+  return (
+    <div className="flex max-w-[190px] flex-col items-start gap-1">
+      {visibleLabels.map((label, index) => (
+        <span
+          key={`${label}-${index}`}
+          title={label}
+          className="whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-pmedium capitalize text-slate-600"
+        >
+          {label}
+        </span>
+      ))}
+      {extraCount > 0 ? (
+        <button
+          type="button"
+          onClick={() => setExpanded((current) => !current)}
+          className="whitespace-nowrap text-[10px] font-pmedium text-blue-600 hover:underline"
+        >
+          {expanded ? "Show less" : `+${extraCount} more`}
+        </button>
+      ) : null}
+    </div>
+  );
+};
+
+const ServiceFilterDropdown = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutsideClick = (event) => {
+      if (rootRef.current && !rootRef.current.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [open]);
+
+  const toggle = (service) => {
+    onChange(value.includes(service) ? value.filter((item) => item !== service) : [...value, service]);
+  };
+
+  return (
+    <div className="relative" ref={rootRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200/60 bg-white px-3.5 py-2.5 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all hover:border-[#2563EB]/40 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
+      >
+        <span className={value.length ? "" : "text-slate-400"}>
+          {value.length ? `${value.length} service${value.length === 1 ? "" : "s"} selected` : "All services"}
+        </span>
+        <ChevronDown size={14} className="shrink-0 text-slate-400" />
+      </button>
+
+      {open ? (
+        <div className="absolute left-0 right-0 z-30 mt-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+          <div className="max-h-64 overflow-y-auto">
+            {VERTICALS.map((vertical) => (
+              <label
+                key={vertical.service}
+                className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[12px] font-pmedium text-slate-700 hover:bg-slate-50"
+              >
+                <input
+                  type="checkbox"
+                  checked={value.includes(vertical.service)}
+                  onChange={() => toggle(vertical.service)}
+                  className="h-3.5 w-3.5 accent-[#2563EB]"
+                />
+                {vertical.label}
+              </label>
+            ))}
+          </div>
+          {value.length ? (
+            <button
+              type="button"
+              onClick={() => onChange([])}
+              className="mt-1 w-full rounded-lg bg-slate-50 py-1.5 text-[11px] font-pmedium text-slate-500 hover:bg-slate-100"
+            >
+              Clear selection
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
 const StatTile = ({ label, value, icon: Icon, tone }) => {
   const tones = {
     slate: { border: "border-l-slate-400", label: "text-slate-500", icon: "bg-slate-50 text-slate-600" },
     amber: { border: "border-l-amber-500", label: "text-amber-600", icon: "bg-amber-50 text-amber-600" },
     emerald: { border: "border-l-emerald-500", label: "text-emerald-600", icon: "bg-emerald-50 text-emerald-600" },
+    indigo: { border: "border-l-indigo-500", label: "text-indigo-600", icon: "bg-indigo-50 text-indigo-600" },
+    sky: { border: "border-l-sky-500", label: "text-sky-600", icon: "bg-sky-50 text-sky-600" },
+    blue: { border: "border-l-blue-500", label: "text-blue-600", icon: "bg-blue-50 text-blue-600" },
     rose: { border: "border-l-rose-500", label: "text-rose-600", icon: "bg-rose-50 text-rose-600" },
   }[tone];
 
@@ -121,57 +260,177 @@ const fieldClass =
   "w-full rounded-lg border border-slate-200/60 bg-white px-3.5 py-2.5 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20";
 const labelClass = "mb-1 block text-[9px] font-pmedium uppercase tracking-widest text-slate-500";
 
-const PartnerEditModal = ({ partner, onClose, onSave, isSubmitting }) => {
-  const [rating, setRating] = useState(partner.rating ?? "");
-  const [responseTimeMinutes, setResponseTimeMinutes] = useState(partner.responseTimeMinutes ?? "");
-  const [leadsClosed, setLeadsClosed] = useState(partner.leadsClosed ?? 0);
-  const [plan, setPlan] = useState(partner.plan || "free");
-  const [isActive, setIsActive] = useState(partner.isActive !== false);
+const DetailField = ({ label, value }) => (
+  <div className="min-w-0">
+    <p className="mb-1 text-[9px] font-pmedium uppercase tracking-widest text-slate-500">{label}</p>
+    <p className="break-words text-[12px] font-pmedium text-slate-900">{value || "--"}</p>
+  </div>
+);
+
+const DetailSection = ({ icon: Icon, title, children }) => (
+  <div>
+    <h3 className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
+      <Icon size={14} /> {title}
+    </h3>
+    {children}
+  </div>
+);
+
+const EmptyDetail = ({ children }) => (
+  <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-5 text-center text-[12px] font-pmedium text-slate-400">
+    {children}
+  </p>
+);
+
+const PartnerViewModal = ({ partner, requests = [], onClose }) => {
+  const partnerRequests = requests.filter((request) => normalize(request.partnerEmail) === normalize(partner.email));
+  const signedDocument = partner.agreementAcceptance?.signedDocument;
+  const businessDocuments = partner.agreementAcceptance?.businessDocuments || [];
+  const activeServices = partner.services || [];
+  const serviceCount = activeServices.length;
 
   return (
-    <Modal
-      title={`Edit ${partner.fullName}`}
-      onClose={onClose}
-      isSubmitting={isSubmitting}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave({
-          id: partner._id,
-          rating: rating === "" ? null : Number(rating),
-          responseTimeMinutes: responseTimeMinutes === "" ? null : Number(responseTimeMinutes),
-          leadsClosed: Number(leadsClosed) || 0,
-          plan,
-          isActive,
-        });
-      }}
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0F172A]/40 p-3 backdrop-blur-sm"
+      onClick={onClose}
     >
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={labelClass}>Rating (0-5)</label>
-          <input type="number" min="0" max="5" step="0.1" value={rating} onChange={(e) => setRating(e.target.value)} className={fieldClass} placeholder="--" />
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-blue-50/30 p-5 sm:p-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-[12px] font-pmedium text-white shadow-sm">
+              {getInitials(partner.fullName)}
+            </div>
+            <div className="min-w-0">
+              <h2 className="truncate text-base font-pmedium tracking-tight text-slate-800 lg:text-lg">
+                {partner.fullName}
+              </h2>
+              <p className="mt-0.5 text-[11px] font-pmedium text-slate-500">
+                {formatPlan(partner.plan)} Plan · {serviceCount} service{serviceCount === 1 ? "" : "s"} ·{" "}
+                {partner.isActive !== false ? "Active" : "Deactivated"}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-700"
+          >
+            <X size={16} />
+          </button>
         </div>
-        <div>
-          <label className={labelClass}>Avg. Response Time (min)</label>
-          <input type="number" min="0" value={responseTimeMinutes} onChange={(e) => setResponseTimeMinutes(e.target.value)} className={fieldClass} placeholder="--" />
+
+        <div className="space-y-5 overflow-y-auto bg-white p-5 sm:p-6">
+          <DetailSection icon={Phone} title="Contact Information">
+            <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
+              <DetailField label="Phone" value={[partner.contactCode, partner.contactNumber].filter(Boolean).join(" ")} />
+              <DetailField label="Email" value={partner.email} />
+              <DetailField label="Current Country" value={partner.currentCountry} />
+              <DetailField label="LinkedIn Profile" value={partner.linkedinProfile} />
+            </div>
+          </DetailSection>
+
+          <DetailSection icon={Users} title="Account Details">
+            <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
+              <DetailField label="Plan" value={formatPlan(partner.plan)} />
+              <DetailField label="Status" value={partner.isActive !== false ? "Active" : "Deactivated"} />
+              <DetailField label="Joined" value={formatDateLabel(partner.createdAt)} />
+              <DetailField label="Leads Closed" value={partner.leadsClosed || 0} />
+              <DetailField label="Rating" value={formatRating(partner.rating)} />
+              <DetailField label="Response Time" value={formatResponseTime(partner.responseTimeMinutes)} />
+            </div>
+          </DetailSection>
+
+          <DetailSection icon={LayoutGrid} title="Services Offered">
+            {serviceCount ? (
+              <div className="space-y-3">
+                {activeServices.map((service, index) => (
+                  <div key={`${service.service}-${index}`} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-full bg-[#2563EB] px-3 py-1 text-[10px] font-pmedium uppercase tracking-wider text-white">
+                        {serviceLabel(service.service)}
+                      </span>
+                      <span className="text-[10px] font-pmedium text-slate-500">
+                        Added {formatDateLabel(service.addedAt)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <DetailField label="Company" value={service.companyName} />
+                      <DetailField label="Website" value={service.website} />
+                      <DetailField label="Country of Origin" value={service.countryOfOrigin} />
+                      <DetailField label="State / City" value={[service.state, service.city].filter(Boolean).join(", ")} />
+                      <DetailField label="Address" value={service.address} />
+                      <DetailField label="Services Offered" value={(service.servicesOffered || []).join(", ")} />
+                      <DetailField label="Countries Served" value={(service.marketsServed || []).join(", ")} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyDetail>No active services yet.</EmptyDetail>
+            )}
+          </DetailSection>
+
+          <DetailSection icon={Clock} title="Requested Services">
+            {partnerRequests.length ? (
+              <div className="space-y-2">
+                {partnerRequests.map((request) => (
+                  <div key={request._id} className="rounded-xl border border-slate-100 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[12px] font-pmedium text-slate-900">{serviceLabel(request.service)}</p>
+                      <span
+                        className={`rounded-full border px-3 py-1 text-[9px] font-pmedium uppercase tracking-wider ${
+                          requestTone[request.status] || requestTone.pending
+                        }`}
+                      >
+                        {request.status}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] font-pmedium text-slate-500">
+                      Requested {formatDateLabel(request.requestedAt)} · {request.companyName || "--"}
+                    </p>
+                    {request.rejectionReason ? (
+                      <p className="mt-1 text-[11px] font-pmedium text-rose-700">Reason: {request.rejectionReason}</p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyDetail>No service access requests from this partner.</EmptyDetail>
+            )}
+          </DetailSection>
+
+          {signedDocument || businessDocuments.length ? (
+            <DetailSection icon={FileText} title="Agreement">
+              <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
+                <DetailField label="Signed Agreement" value={signedDocument?.name} />
+                <DetailField label="Business Documents" value={businessDocuments.length || "--"} />
+                <DetailField
+                  label="Accepted"
+                  value={
+                    partner.agreementAcceptance?.accepted
+                      ? formatDateLabel(partner.agreementAcceptance?.acceptedAt)
+                      : "Pending"
+                  }
+                />
+              </div>
+            </DetailSection>
+          ) : null}
         </div>
-        <div>
-          <label className={labelClass}>Leads Closed</label>
-          <input type="number" min="0" value={leadsClosed} onChange={(e) => setLeadsClosed(e.target.value)} className={fieldClass} />
-        </div>
-        <div>
-          <label className={labelClass}>Plan</label>
-          <select value={plan} onChange={(e) => setPlan(e.target.value)} className={fieldClass}>
-            <option value="free">Free</option>
-            <option value="starter">Starter</option>
-            <option value="growth">Growth</option>
-          </select>
+
+        <div className="shrink-0 border-t border-slate-100 bg-slate-50 p-4 sm:p-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-[12px] font-pmedium text-slate-600 shadow-sm transition-colors hover:bg-slate-100"
+          >
+            Close
+          </button>
         </div>
       </div>
-      <label className="flex items-center gap-2 text-[11px] font-pmedium text-slate-600">
-        <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
-        Active account
-      </label>
-    </Modal>
+    </div>
   );
 };
 
@@ -327,18 +586,17 @@ const CommissionModal = ({ partners, onClose, onCreate, isSubmitting }) => {
   );
 };
 
-const PartnersTable = ({ partners, onEdit, onToggleActive, showRank = false }) => (
+const PartnersTable = ({ partners, onView, onToggleActive }) => (
   <div className="flex-1 overflow-x-auto">
     <table className="w-full min-w-[860px] text-left">
       <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
         <tr>
-          {showRank ? <th className="px-5 py-4">Rank</th> : null}
           <th className="px-5 py-4">Partner</th>
           <th className="px-5 py-4">Contact</th>
           <th className="px-5 py-4">Leads Closed</th>
           <th className="px-5 py-4">Plan</th>
+          <th className="px-5 py-4">Services Offered</th>
           <th className="px-5 py-4">Rating</th>
-          {showRank ? <th className="px-5 py-4">Response Time</th> : null}
           <th className="px-5 py-4 text-center">Status</th>
           <th className="px-5 py-4 text-center">Action</th>
         </tr>
@@ -346,16 +604,13 @@ const PartnersTable = ({ partners, onEdit, onToggleActive, showRank = false }) =
       <tbody className="divide-y divide-slate-100/60">
         {partners.length === 0 ? (
           <tr>
-            <td colSpan={showRank ? 8 : 7} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">
+            <td colSpan={8} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">
               No partners found.
             </td>
           </tr>
         ) : (
-          partners.map((partner, index) => (
+          partners.map((partner) => (
             <tr key={partner._id} className="transition-colors hover:bg-slate-50/50">
-              {showRank ? (
-                <td className="px-5 py-4 text-[12px] font-pmedium text-slate-500">#{index + 1}</td>
-              ) : null}
               <td className="px-5 py-4">
                 <div className="flex items-center gap-2.5">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
@@ -381,10 +636,10 @@ const PartnersTable = ({ partners, onEdit, onToggleActive, showRank = false }) =
               </td>
               <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{partner.leadsClosed || 0} leads</td>
               <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{formatPlan(partner.plan)}</td>
+              <td className="px-5 py-4">
+                <ServicesOfferedBadges services={getPartnerServices(partner)} />
+              </td>
               <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{formatRating(partner.rating)}</td>
-              {showRank ? (
-                <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{formatResponseTime(partner.responseTimeMinutes)}</td>
-              ) : null}
               <td className="px-5 py-4 text-center">
                 <span
                   className={`rounded-full border px-3 py-1 text-[10px] font-pmedium uppercase tracking-wider ${
@@ -400,16 +655,16 @@ const PartnersTable = ({ partners, onEdit, onToggleActive, showRank = false }) =
                 <div className="flex items-center justify-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => onEdit(partner)}
-                    title="Edit ranking details"
+                    onClick={() => onView(partner)}
+                    title="View all details"
                     className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-all hover:bg-blue-100 hover:text-blue-700"
                   >
-                    <Pencil size={15} strokeWidth={2.5} />
+                    <Eye size={15} strokeWidth={2.5} />
                   </button>
                   <button
                     type="button"
                     onClick={() => onToggleActive(partner)}
-                    title={partner.isActive !== false ? "Mark as Inactive" : "Mark as Active"}
+                    title={partner.isActive !== false ? "Deactivate login access" : "Reactivate login access"}
                     className={`rounded-lg p-1.5 transition-all ${
                       partner.isActive !== false
                         ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
@@ -450,18 +705,27 @@ const commissionTone = {
   paid: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };
 
-const OnboardedPartners = () => {
+const ValueAddsPartnersNew = () => {
   const axiosPrivate = useAxiosPrivate();
   const queryClient = useQueryClient();
   const [activeTopTab, setActiveTopTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [editingPartner, setEditingPartner] = useState(null);
+  const [selectedServices, setSelectedServices] = useState([]);
+  const [planFilter, setPlanFilter] = useState("all");
+  const [viewingPartner, setViewingPartner] = useState(null);
   const [showFollowUpModal, setShowFollowUpModal] = useState(false);
   const [showCommissionModal, setShowCommissionModal] = useState(false);
+  const activeTab = TOP_TABS.find((tab) => tab.key === activeTopTab) || TOP_TABS[0];
 
   const { data: partners = [], isPending: partnersPending } = useQuery({
     queryKey: ["onboardedPartners"],
     queryFn: async () => (await axiosPrivate.get("/api/onboarded-partners/partners")).data?.data || [],
+  });
+
+  const { data: serviceRequests = [] } = useQuery({
+    queryKey: ["partnerServiceAccessRequests"],
+    queryFn: async () => (await axiosPrivate.get("/api/onboarded-partners/service-access-requests")).data?.data || [],
+    enabled: activeTopTab === "all" || activeTopTab === "requests",
   });
 
   const { data: followUps = [], isPending: followUpsPending } = useQuery({
@@ -478,10 +742,15 @@ const OnboardedPartners = () => {
 
   const updatePartner = useMutation({
     mutationFn: async ({ id, ...body }) => (await axiosPrivate.patch(`/api/onboarded-partners/partners/${id}`, body)).data,
-    onSuccess: () => {
-      toast.success("Partner updated.");
+    onSuccess: (_data, variables) => {
+      toast.success(
+        variables.isActive === false
+          ? "Partner deactivated. Login access is blocked."
+          : variables.isActive === true
+            ? "Partner reactivated."
+            : "Partner updated.",
+      );
       queryClient.invalidateQueries({ queryKey: ["onboardedPartners"] });
-      setEditingPartner(null);
     },
     onError: (error) => toast.error(error.response?.data?.message || "Failed to update partner."),
   });
@@ -524,35 +793,33 @@ const OnboardedPartners = () => {
     onError: (error) => toast.error(error.response?.data?.message || "Failed to update commission."),
   });
 
-  const scopedPartners = useMemo(
-    () => (VERTICALS.some((vertical) => vertical.service === activeTopTab)
-      ? partners.filter((partner) => getPartnerServices(partner).includes(activeTopTab))
-      : partners),
-    [activeTopTab, partners],
-  );
-
-  const rankedPartners = useMemo(() => {
-    if (!VERTICALS.some((vertical) => vertical.service === activeTopTab)) return scopedPartners;
-    return [...scopedPartners].sort((a, b) => {
-      const ratingDiff = (b.rating ?? -1) - (a.rating ?? -1);
-      if (ratingDiff !== 0) return ratingDiff;
-      const aTime = a.responseTimeMinutes ?? Infinity;
-      const bTime = b.responseTimeMinutes ?? Infinity;
-      return aTime - bTime;
-    });
-  }, [activeTopTab, scopedPartners]);
+  const partnerPool = useMemo(() => {
+    let result = partners;
+    if (selectedServices.length) {
+      result = result.filter((partner) => {
+        const services = getPartnerServices(partner);
+        return selectedServices.every((service) => services.includes(service));
+      });
+    }
+    if (planFilter !== "all") {
+      result = result.filter((partner) => (partner.plan || "free") === planFilter);
+    }
+    return result;
+  }, [partners, selectedServices, planFilter]);
 
   const visiblePartners = useMemo(() => {
     const query = normalize(searchQuery);
-    if (!query) return rankedPartners;
-    return rankedPartners.filter((p) =>
+    if (!query) return partnerPool;
+    return partnerPool.filter((p) =>
       [p.fullName, p.email, p.contactNumber, getCompanyNames(p)].filter(Boolean).some((v) => normalize(v).includes(query)),
     );
-  }, [rankedPartners, searchQuery]);
+  }, [partnerPool, searchQuery]);
 
-  const activeCount = scopedPartners.filter((p) => p.isActive !== false).length;
-  const freePlanCount = scopedPartners.filter((p) => (p.plan || "free") === "free").length;
-  const topRated = scopedPartners.reduce((best, p) => ((p.rating || 0) > (best?.rating || 0) ? p : best), null);
+  const activeCount = partnerPool.filter((p) => p.isActive !== false).length;
+  const freePlanCount = partnerPool.filter((p) => (p.plan || "free") === "free").length;
+  const paidPlanCount = partnerPool.filter((p) => ["starter", "growth"].includes(p.plan || "free")).length;
+  const serviceRequestCount = serviceRequests.length;
+  const topRated = partnerPool.reduce((best, p) => ((p.rating || 0) > (best?.rating || 0) ? p : best), null);
 
   const followUpCounts = useMemo(
     () =>
@@ -585,17 +852,17 @@ const OnboardedPartners = () => {
   const isPending =
     (activeTopTab === "follow-ups" && followUpsPending) ||
     (activeTopTab === "commission" && commissionsPending) ||
-    ((activeTopTab === "all" || VERTICALS.some((vertical) => vertical.service === activeTopTab)) && partnersPending);
+    (activeTopTab === "all" && partnersPending);
 
   return (
     <div className="min-h-full p-2 text-[12px] text-[#0F172A] lg:p-2.5">
       <PageFrame>
         <div className="flex flex-col gap-4 font-sans text-slate-700">
           <div className="mb-1 flex flex-col gap-1.5">
-            <h2 className="text-title font-pmedium uppercase text-primary">Value Adds Partners</h2>
-            <p className="text-xs font-pmedium text-slate-500">
-              All onboarded Partners Panel accounts, service-wise views, follow-ups and commission.
-            </p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-title font-pmedium uppercase text-primary">{activeTab.title}</h2>
+            </div>
+            <p className="text-xs font-pmedium text-slate-500">{activeTab.description}</p>
           </div>
 
           <div role="tablist" aria-label="View" className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-100 bg-white p-1 shadow-sm">
@@ -617,12 +884,15 @@ const OnboardedPartners = () => {
 
           {isPending ? (
             <div className="rounded-2xl border border-slate-100 bg-white py-20 text-center text-sm font-pmedium text-slate-400">Loading...</div>
-          ) : (activeTopTab === "all" || VERTICALS.some((vertical) => vertical.service === activeTopTab)) ? (
+          ) : activeTopTab === "all" ? (
             <>
-              <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
-                <StatTile label="Active Partners" value={activeCount} icon={Target} tone="slate" />
+              <div className="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+                <StatTile label="Total Partners" value={partnerPool.length} icon={Users} tone="slate" />
+                <StatTile label="Active Partners" value={activeCount} icon={Target} tone="emerald" />
                 <StatTile label="On Free Plan" value={freePlanCount} icon={Clock} tone="amber" />
-                <StatTile label="Top Rated Partner" value={topRated?.fullName || "--"} icon={Users} tone="emerald" />
+                <StatTile label="Paid Plans" value={paidPlanCount} icon={DollarSign} tone="blue" />
+                <StatTile label="Service Requests" value={serviceRequestCount} icon={FileText} tone="indigo" />
+                <StatTile label="Top Rated Partner" value={topRated?.fullName || "--"} icon={CheckCircle2} tone="sky" />
               </div>
 
               <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm backdrop-blur-md">
@@ -637,17 +907,35 @@ const OnboardedPartners = () => {
                       className="w-full rounded-lg border border-slate-200/60 bg-white py-2.5 pl-9 pr-4 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
                     />
                   </div>
-                  <span className="whitespace-nowrap text-[10px] font-pmedium text-slate-400">{visiblePartners.length} of {scopedPartners.length}</span>
+                  <div className="w-full sm:w-52">
+                    <ServiceFilterDropdown value={selectedServices} onChange={setSelectedServices} />
+                  </div>
+                  <div className="w-full sm:w-40">
+                    <select
+                      value={planFilter}
+                      onChange={(event) => setPlanFilter(event.target.value)}
+                      className={fieldClass}
+                      aria-label="Filter by plan"
+                    >
+                      {PLAN_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span className="whitespace-nowrap text-[10px] font-pmedium text-slate-400">{visiblePartners.length} of {partnerPool.length}</span>
                 </div>
 
                 <PartnersTable
                   partners={visiblePartners}
-                  showRank={activeTopTab !== "all"}
-                  onEdit={setEditingPartner}
+                  onView={setViewingPartner}
                   onToggleActive={(partner) => updatePartner.mutate({ id: partner._id, isActive: !(partner.isActive !== false) })}
                 />
               </div>
             </>
+          ) : activeTopTab === "requests" ? (
+            <RequestedPartnerAccess embedded />
           ) : activeTopTab === "follow-ups" ? (
             <>
               <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
@@ -804,12 +1092,11 @@ const OnboardedPartners = () => {
         </div>
       </PageFrame>
 
-      {editingPartner ? (
-        <PartnerEditModal
-          partner={editingPartner}
-          onClose={() => setEditingPartner(null)}
-          onSave={(body) => updatePartner.mutate(body)}
-          isSubmitting={updatePartner.isPending}
+      {viewingPartner ? (
+        <PartnerViewModal
+          partner={viewingPartner}
+          requests={serviceRequests}
+          onClose={() => setViewingPartner(null)}
         />
       ) : null}
       {showFollowUpModal ? (
@@ -832,4 +1119,4 @@ const OnboardedPartners = () => {
   );
 };
 
-export default OnboardedPartners;
+export default ValueAddsPartnersNew;
