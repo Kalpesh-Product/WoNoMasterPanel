@@ -4,7 +4,7 @@ import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 
 // GA4's realtime API itself only refreshes every ~30-60s, so polling this
 // endpoint faster than that just re-fetches the same numbers.
-const POLL_INTERVAL_MS = 30000;
+const POLL_INTERVAL_MS = 60000;
 
 const RankedList = ({ icon: Icon, title, items }) => (
   <div className="flex-1 min-w-[200px]">
@@ -41,8 +41,10 @@ const WonoLiveActiveUsers = () => {
       );
       return response.data;
     },
+    staleTime: POLL_INTERVAL_MS,
     refetchInterval: POLL_INTERVAL_MS,
-    refetchIntervalInBackground: true,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 
   return (
@@ -58,7 +60,9 @@ const WonoLiveActiveUsers = () => {
               wono.co — Live Right Now
             </span>
             <span className="block text-xs font-pmedium text-slate-500 mt-0.5">
-              Active visitors on the site, via Google Analytics realtime data.
+              {data?.cacheStatus === "stale"
+                ? "GA4 is temporarily unavailable. Showing the last successful realtime result."
+                : "Active visitors on the site, via Google Analytics realtime data."}
             </span>
           </span>
         </span>

@@ -302,6 +302,8 @@ const WonoHistoricalAnalytics = ({ range }) => {
       });
       return response.data;
     },
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const charts = data
@@ -398,6 +400,12 @@ const WonoHistoricalAnalytics = ({ range }) => {
       {pdfError && (
         <p data-html2canvas-ignore="true" className="border-b border-red-100 bg-red-50 px-5 py-2 text-[10px] font-pmedium text-red-600">
           {pdfError}
+        </p>
+      )}
+
+      {data?.cacheStatus === "stale" && (
+        <p className="border-b border-amber-100 bg-amber-50 px-5 py-2 text-[10px] font-pmedium text-amber-700">
+          GA4 is temporarily unavailable. Showing the last successful report for this date range.
         </p>
       )}
 

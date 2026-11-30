@@ -22,6 +22,17 @@ const getClient = () => {
   return analyticsClient;
 };
 
+const REALTIME_CACHE_TTL_MS = 60 * 1000;
+const HISTORICAL_CACHE_TTL_MS = 10 * 60 * 1000;
+const MAX_HISTORICAL_CACHE_ENTRIES = 20;
+const realtimeCache = { data: null, expiresAt: 0, pending: null };
+const historicalCache = new Map();
+
+const cachePayload = (payload, cacheStatus) => ({
+  ...payload,
+  cacheStatus,
+});
+
 const sumRows = (rows) =>
   (rows || []).reduce((sum, row) => sum + Number(row.metricValues?.[0]?.value || 0), 0);
 
@@ -44,12 +55,7 @@ const rankedByDimension = (rows) =>
 // counts anyone who visited more than one page, so byCountry/byPage are
 // fetched as separate queries and used only for their own breakdown, never
 // added together for the total.
-const getRealtimeActiveUsers = async (req, res) => {
-  try {
-    if (!propertyId) {
-      return res.status(500).json({ message: "GA4_PROPERTY_ID is not configured" });
-    }
-
+const fetchRealtimeActiveUsers = async () => {
     const client = getClient();
     const property = `properties/${propertyId}`;
 
@@ -69,14 +75,44 @@ const getRealtimeActiveUsers = async (req, res) => {
 
     const activeUsers = sumRows(totalResponse.rows);
 
-    return res.status(200).json({
+    return {
       activeUsers,
       byCountry: rankedByDimension(countryResponse.rows),
       byPage: rankedByDimension(pageResponse.rows),
       fetchedAt: new Date().toISOString(),
-    });
+    };
+};
+
+const getRealtimeActiveUsers = async (req, res) => {
+  if (!propertyId) {
+    return res.status(500).json({ message: "GA4_PROPERTY_ID is not configured" });
+  }
+
+  const now = Date.now();
+  if (realtimeCache.data && realtimeCache.expiresAt > now) {
+    return res.status(200).json(cachePayload(realtimeCache.data, "hit"));
+  }
+
+  try {
+    if (!realtimeCache.pending) {
+      realtimeCache.pending = fetchRealtimeActiveUsers()
+        .then((payload) => {
+          realtimeCache.data = payload;
+          realtimeCache.expiresAt = Date.now() + REALTIME_CACHE_TTL_MS;
+          return payload;
+        })
+        .finally(() => {
+          realtimeCache.pending = null;
+        });
+    }
+
+    const payload = await realtimeCache.pending;
+    return res.status(200).json(cachePayload(payload, "miss"));
   } catch (error) {
     console.error("GA4 realtime report failed:", error.message);
+    if (realtimeCache.data) {
+      return res.status(200).json(cachePayload(realtimeCache.data, "stale"));
+    }
     return res.status(502).json({ message: "Failed to fetch realtime analytics" });
   }
 };
@@ -202,6 +238,7 @@ const formatGaDateLabel = (value) => {
 // The 6 breakdowns are split across two batchRunReports calls (GA4 caps a
 // batch at 5 requests) run in parallel.
 const getHistoricalAnalytics = async (req, res) => {
+  let stalePayload = null;
   try {
     if (!propertyId) {
       return res.status(500).json({ message: "GA4_PROPERTY_ID is not configured" });
@@ -211,6 +248,12 @@ const getHistoricalAnalytics = async (req, res) => {
     // launch, so it's a safe stand-in for "since data collection began."
     const startDate = req.query.from === "overall" ? "2020-01-01" : req.query.from || "29daysAgo";
     const endDate = req.query.to || "today";
+    const cacheKey = `${startDate}:${endDate}`;
+    const cached = historicalCache.get(cacheKey);
+    stalePayload = cached?.data || null;
+    if (cached && cached.expiresAt > Date.now()) {
+      return res.status(200).json(cachePayload(cached.data, "hit"));
+    }
     const dateRanges = [{ startDate, endDate }];
     const previousDateRange = getPreviousDateRange(startDate, endDate);
     const topMetricOrder = (metricName) => [{ metric: { metricName }, desc: true }];
@@ -335,7 +378,8 @@ const getHistoricalAnalytics = async (req, res) => {
     const byChannel = rowsToRankedLabel(channelR.rows, (d) => d[0]?.value || "Unknown");
     const byDevice = rowsToRankedLabel(deviceR.rows, (d) => d[0]?.value || "Unknown");
 
-    return res.status(200).json({
+    const payload = {
+      fetchedAt: new Date().toISOString(),
       range: { from: startDate, to: endDate },
       previousRange: previousDateRange
         ? { from: previousDateRange.startDate, to: previousDateRange.endDate }
@@ -358,9 +402,20 @@ const getHistoricalAnalytics = async (req, res) => {
       byCity,
       byHour,
       byDayOfWeek,
+    };
+    historicalCache.set(cacheKey, {
+      data: payload,
+      expiresAt: Date.now() + HISTORICAL_CACHE_TTL_MS,
     });
+    if (historicalCache.size > MAX_HISTORICAL_CACHE_ENTRIES) {
+      historicalCache.delete(historicalCache.keys().next().value);
+    }
+    return res.status(200).json(cachePayload(payload, "miss"));
   } catch (error) {
     console.error("GA4 historical report failed:", error.message);
+    if (stalePayload) {
+      return res.status(200).json(cachePayload(stalePayload, "stale"));
+    }
     return res.status(502).json({ message: "Failed to fetch historical analytics" });
   }
 };
