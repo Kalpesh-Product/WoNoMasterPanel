@@ -11,6 +11,7 @@ import {
   BarChart3,
   CheckCircle2,
   XCircle,
+  Download,
 } from "lucide-react";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
@@ -20,6 +21,7 @@ import {
   STATEWISE_WEIGHT_FORMULAS,
 } from "../../../utils/weightCalculations";
 import { NOMADS_API_BASE_URL } from "../../../constants/api";
+import { downloadCsv } from "../../../utils/csvExport";
 
 const WORLD_RANKING_ENDPOINT = `${NOMADS_API_BASE_URL}/state-wise-weight`;
 
@@ -1580,6 +1582,35 @@ const WorldRankingWeights = () => {
     });
   };
 
+  const handleExportWeights = () => {
+    const matrix = [
+      [
+        "_id",
+        "Rank",
+        "State",
+        "Title",
+        "Country",
+        "Continent",
+        "Active",
+        ...weightColumns.map((column) => column.headerName),
+      ],
+      ...rowData.map((row) => [
+        row._id || "",
+        row.rank ?? "",
+        row.state || "",
+        row.title || "",
+        row.country || "",
+        row.continent || "",
+        row.isActive === true || row.isActive === "true" ? "Active" : "Inactive",
+        ...weightColumns.map((column) =>
+          toNumericOrFallback(row.weight?.[column.field] ?? row?.[column.field], 0),
+        ),
+      ]),
+    ];
+    downloadCsv({ filename: "wono_world_ranking_weights.csv", matrix });
+    toast.success("Weights exported successfully");
+  };
+
   useEffect(() => {
     if (!isEditOpen) {
       setEditMode(false);
@@ -1699,6 +1730,15 @@ const WorldRankingWeights = () => {
                 Manage country and state rankings with weight configurations.
               </p>
             </div>
+            <button
+              type="button"
+              onClick={handleExportWeights}
+              disabled={!rowData.length}
+              data-tour="world-ranking-weights-export"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2.5 text-[11px] font-pmedium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Download size={13} /> Export Weights (.csv)
+            </button>
           </div>
 
           <div data-tour="world-ranking-weights-stats" className="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
