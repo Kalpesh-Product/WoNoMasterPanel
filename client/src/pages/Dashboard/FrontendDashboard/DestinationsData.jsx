@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import {
   Search,
   Eye,
+  EyeOff,
   ArrowLeft,
   Plus,
   MapPin,
@@ -844,7 +845,7 @@ const DestinationsData = () => {
 
 
   const { mutate: toggleStatus, isPending: isTogglePending } = useMutation({
-    mutationFn: async ({ id, currentStatus, itemType }) => {
+    mutationFn: async ({ id, currentStatus, itemType, field = "isActive" }) => {
       const newStatus = !currentStatus;
 
       const response =
@@ -856,19 +857,20 @@ const DestinationsData = () => {
                 ? `${RESTAURANT_API_BASE_URL}/api/restaurants/${id}/status`
                 : `${NOMADS_API_BASE_URL}/${itemType === "event" ? "events" : "places"}/${id}/status`,
               {
-                isActive: newStatus,
+                [field]: newStatus,
               },
             )
           : await axios.patch(
               `/api/${itemType === "blog" ? "blogs" : "news"}/${id}`,
               {
-                isActive: newStatus,
+                [field]: newStatus,
               },
             );
 
       return response.data;
     },
-    onMutate: async ({ id, currentStatus, itemType }) => {
+    onMutate: async ({ id, currentStatus, itemType, field = "isActive" }) => {
+      if (field !== "isActive") return {};
       await queryClient.cancelQueries({
         queryKey: ["country-content-stats", "blogs-news-comprehensive"],
       });
@@ -1079,6 +1081,9 @@ const DestinationsData = () => {
       : detailType === "event"
         ? "venue"
         : null;
+
+  const detailColumnCount =
+    6 + (detailFourthField ? 1 : 0) + (detailType === "restaurant" ? 1 : 0);
 
   const addLabel =
     detailType === "blog"
@@ -1400,13 +1405,16 @@ const DestinationsData = () => {
                         <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" ? "Venue" : "Address"}</th>
                       )}
                       <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Status</th>
+                      {detailType === "restaurant" && (
+                        <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Visibility</th>
+                      )}
                       <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredDetailData.length === 0 ? (
                       <tr>
-                        <td colSpan={detailFourthField ? 7 : 6} className="text-center py-20 text-slate-400 font-pmedium">
+                        <td colSpan={detailColumnCount} className="text-center py-20 text-slate-400 font-pmedium">
                           {isListingDetail && isDetailListingsInitialLoading
                             ? "Preparing listings… this can take a moment on first load."
                             : `No ${detailLabel.toLowerCase()} found.`}
@@ -1427,6 +1435,13 @@ const DestinationsData = () => {
                               {item.isActive === false ? "Inactive" : "Active"}
                             </span>
                           </td>
+                          {detailType === "restaurant" && (
+                            <td className="px-5 py-4 align-top text-center">
+                              <span className={statusPillClass(item.isPublic === true ? "Active" : "")}>
+                                {item.isPublic === true ? "Public" : "Private"}
+                              </span>
+                            </td>
+                          )}
                           <td className="px-5 py-4 align-top text-center whitespace-nowrap">
                             <div className="flex items-center justify-center gap-1.5">
                               <button
@@ -1477,6 +1492,32 @@ const DestinationsData = () => {
                                   )}
                                 </button>
                               )}
+                              {detailType === "restaurant" && (
+                                <button
+                                  type="button"
+                                  disabled={isTogglePending}
+                                  onClick={() =>
+                                    toggleStatus({
+                                      id: item._id,
+                                      currentStatus: item.isPublic === true,
+                                      itemType: detailType,
+                                      field: "isPublic",
+                                    })
+                                  }
+                                  title={item.isPublic === true ? "Make private (Wono users only)" : "Make public (everyone)"}
+                                  className={`p-1.5 rounded-lg transition-all disabled:opacity-50 ${
+                                    item.isPublic === true
+                                      ? "bg-blue-50 text-blue-600 hover:bg-blue-100"
+                                      : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                                  }`}
+                                >
+                                  {item.isPublic === true ? (
+                                    <Eye size={15} />
+                                  ) : (
+                                    <EyeOff size={15} />
+                                  )}
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1484,7 +1525,7 @@ const DestinationsData = () => {
                     )}
                     {isListingDetail && hasNextListingsPage ? (
                       <tr ref={detailLoadMoreRef}>
-                        <td colSpan={detailFourthField ? 7 : 6} className="py-4 text-center">
+                        <td colSpan={detailColumnCount} className="py-4 text-center">
                           {isFetchingNextListingsPage ? (
                             <span className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
                               Loading more listings...
