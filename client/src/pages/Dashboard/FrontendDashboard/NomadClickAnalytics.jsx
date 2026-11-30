@@ -303,8 +303,10 @@ const NomadClickAnalytics = () => {
       );
       return response.data;
     },
-    refetchInterval: 30000,
-    refetchIntervalInBackground: true,
+    staleTime: 60000,
+    refetchInterval: 60000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   });
 
   const {
@@ -319,6 +321,8 @@ const NomadClickAnalytics = () => {
       });
       return response.data;
     },
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   const items = useMemo(() => data?.items || [], [data?.items]);
