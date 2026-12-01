@@ -36,6 +36,7 @@ import {
   LuTag,
   LuLayoutGrid,
   LuUserCheck,
+  LuSquarePen,
 } from "react-icons/lu";
 
 export const MASTER_PANEL_MODULES = [
@@ -125,6 +126,13 @@ export const MASTER_PANEL_MODULES = [
             title: "Contributions",
             icon: LuFileText,
             route: "/dashboard/contributions",
+          },
+          {
+            id: 42,
+            key: "dashboard.contributors",
+            title: "Contributors",
+            icon: LuSquarePen,
+            route: "/dashboard/contributors",
           },
           {
             id: 14,
