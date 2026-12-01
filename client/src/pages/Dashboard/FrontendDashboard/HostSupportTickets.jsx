@@ -6,6 +6,7 @@ import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { queryClient } from "../../../main";
 import { statusPillClass } from "../../../lib/status-pill";
+import PartnerSupportTickets from "../ValueAddsPartnersNew/PartnerSupportTickets";
 
 const formatDateTime = (value) => {
   if (!value) return "-";
@@ -39,7 +40,7 @@ const getAvailableStatusActions = (currentStatus) => {
 
 const closedPillClass = "inline-flex w-max items-center rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-emerald-50 text-emerald-700";
 
-const HostSupportTickets = () => {
+const HostSupportTicketsPanel = ({ embedded = false }) => {
   const axios = useAxiosPrivate();
   const [openView, setOpenView] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState(null);
@@ -200,7 +201,7 @@ const HostSupportTickets = () => {
       <PageFrame>
         <div className="flex flex-col gap-4">
 
-          <div className="mb-3 flex flex-col md:flex-row justify-between items-start md:items-end gap-1.5">
+          {!embedded ? <div className="mb-3 flex flex-col md:flex-row justify-between items-start md:items-end gap-1.5">
             <div>
               <h2 className="text-title font-pmedium text-primary uppercase flex items-center gap-1.5">
                 Host Support Tickets
@@ -209,7 +210,7 @@ const HostSupportTickets = () => {
                 Monitor and manage support tickets raised by host companies.
               </p>
             </div>
-          </div>
+          </div> : null}
 
           <div data-tour="support-tickets-stats" className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3 shrink-0">
             <div className="bg-white p-5 rounded-[2rem] border border-slate-100 border-l-4 border-l-slate-400 shadow-sm flex justify-between items-center transition-all hover:shadow-md">
@@ -489,6 +490,44 @@ const HostSupportTickets = () => {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+};
+
+const HostSupportTickets = () => {
+  const [supportPanel, setSupportPanel] = useState("host");
+
+  return (
+    <div className="min-h-full pt-2 lg:pt-2.5">
+      <div className="mx-2 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm lg:mx-2.5">
+        <h2 className="text-title font-pmedium uppercase text-primary">Support Tickets</h2>
+        <p className="mt-1 text-xs font-pmedium text-slate-500">Monitor and manage support tickets raised across WONO panels.</p>
+        <div className="mt-4 flex flex-wrap gap-1.5 rounded-xl bg-slate-50 p-1">
+        <button
+          type="button"
+          onClick={() => setSupportPanel("host")}
+          className={`flex-1 rounded-xl px-4 py-2 text-[10px] font-pmedium uppercase tracking-widest transition-all ${
+            supportPanel === "host"
+              ? "bg-[#2563EB] text-white shadow-sm"
+              : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+          }`}
+        >
+          Host Support Tickets
+        </button>
+        <button
+          type="button"
+          onClick={() => setSupportPanel("partner")}
+          className={`flex-1 rounded-xl px-4 py-2 text-[10px] font-pmedium uppercase tracking-widest transition-all ${
+            supportPanel === "partner"
+              ? "bg-[#2563EB] text-white shadow-sm"
+              : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"
+          }`}
+        >
+          Partner Support Tickets
+        </button>
+        </div>
+      </div>
+      {supportPanel === "partner" ? <PartnerSupportTickets embedded /> : <HostSupportTicketsPanel embedded />}
     </div>
   );
 };

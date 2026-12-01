@@ -171,6 +171,7 @@ import DataUploadPagesLayout from "../pages/Dashboard/FrontendDashboard/DataUplo
 import ProductUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ProductUpload";
 import ProductImageUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ProductImageUpload";
 import CompaniesUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/CompaniesUpload";
+import ContributorsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ContributorsUpload";
 import EditNomadListing from "../pages/Dashboard/FrontendDashboard/EditNomadListing";
 import UploadLayout from "../pages/Dashboard/FrontendDashboard/DataUpload/UploadLayout";
 import DestinationAddUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/DestinationAddUpload";
@@ -227,6 +228,7 @@ import {
 } from "../pages/Dashboard/ValueAddsPartners/ValueAddsPartnerTabs";
 import CompanyReviews from "../pages/Dashboard/CompanyReviews/CompanyReviews";
 import Contributions from "../pages/Dashboard/Contributions/Contributions";
+import Contributors from "../pages/Dashboard/Contributors/Contributors";
 import DestinationsData from "../pages/Dashboard/FrontendDashboard/DestinationsData";
 import WonoDestinationAnalyticsDashboard from "../pages/Dashboard/FrontendDashboard/WonoDestinationAnalyticsDashboard";
 import WonoDestinationAnalytics from "../pages/Dashboard/FrontendDashboard/WonoDestinationAnalytics";
@@ -251,7 +253,7 @@ import UpgradePlan from "../pages/Dashboard/FrontendDashboard/UpgradePlan";
 import HostCompanyPlanHistory from "../pages/Dashboard/FrontendDashboard/HostCompanyPlanHistory";
 import UnitsManagement from "../pages/Dashboard/FrontendDashboard/UnitsManagement";
 import WebsiteCreditRequests from "../pages/Dashboard/FrontendDashboard/WebsiteCreditRequests";
-import HostSupportTickets from "../pages/Dashboard/FrontendDashboard/HostSupportTickets";
+import SupportTicketsWorkspace from "../pages/Dashboard/FrontendDashboard/SupportTicketsWorkspace";
 // import CustomerSupport from "../pages/Dashboard/CustomerSupport/CustomerSupport";
 
 import VisaCountries from "../pages/Dashboard/FrontendDashboard/VisaCountries";
@@ -359,7 +361,7 @@ export const routes = createBrowserRouter([
                     element: <ContributorLeads />,
                   },
                   {
-                    path: "value-adds-partner-leads/:partnerLeadTab?",
+                    path: "value-adds-partner-leads",
                     element: <ValueAddsPartnerLeads />,
                   },
                   {
@@ -464,6 +466,10 @@ export const routes = createBrowserRouter([
                         element: <BlogUpload />,
                       },
                       {
+                        path: "contributors-upload",
+                        element: <ContributorsUpload />,
+                      },
+                      {
                         path: "events-upload",
                         element: <EventsUpload />,
                       },
@@ -512,6 +518,10 @@ export const routes = createBrowserRouter([
                   {
                     path: "contributions/:contributionTab?",
                     element: <Contributions />,
+                  },
+                  {
+                    path: "contributors/:contributorTab?",
+                    element: <Contributors />,
                   },
                   {
                     path: "nomad-signup-leads",
@@ -958,7 +968,7 @@ export const routes = createBrowserRouter([
                   // },
                   {
                     path: "support-tickets",
-                    element: <HostSupportTickets />,
+                    element: <SupportTicketsWorkspace />,
                   },
                   {
                     path: "chat",

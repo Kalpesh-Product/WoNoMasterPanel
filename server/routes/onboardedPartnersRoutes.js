@@ -30,6 +30,8 @@ const forward = (method, path) => async (req, res) => {
 router.get("/partners", forward("get", "/partners"));
 router.get("/lead-statuses", forward("get", "/lead-statuses"));
 router.patch("/partners/:id", forward("patch", (req) => `/partners/${req.params.id}`));
+router.get("/support-tickets", forward("get", "/support-tickets"));
+router.patch("/support-tickets/:id", forward("patch", (req) => `/support-tickets/${req.params.id}`));
 
 // Service access requests raised by partners from their own dashboard.
 router.get("/service-access-requests", forward("get", "/service-access-requests"));
