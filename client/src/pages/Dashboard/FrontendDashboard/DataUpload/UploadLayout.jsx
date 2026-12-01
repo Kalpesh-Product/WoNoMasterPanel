@@ -20,6 +20,7 @@ const UploadLayout = () => {
     { label: "Upload Single Image", path: "upload-single-image", heading: "Upload Single Image", description: "Upload a single image file." },
     { label: "News Upload", path: "news-upload", heading: "News Upload", description: "Upload and manage news articles." },
     { label: "Blogs Upload", path: "blogs-upload", heading: "Blogs Upload", description: "Upload and manage blog posts." },
+    { label: "Contributors Upload", path: "contributors-upload", heading: "Contributors Upload", description: "Update or add Bloggers / News Writers from a .csv file." },
     { label: "Events Upload", path: "events-upload", heading: "Events Upload", description: "Upload and manage events." },
     { label: "Places Upload", path: "places-upload", heading: "Places Upload", description: "Upload and manage places." },
     { label: "Restaurants Upload", path: "restaurants-upload", heading: "Restaurants Upload", description: "Upload and manage restaurants." },
