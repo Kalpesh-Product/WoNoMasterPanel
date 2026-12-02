@@ -30,6 +30,8 @@ const forward = (method, path) => async (req, res) => {
 router.get("/partners", forward("get", "/partners"));
 router.get("/lead-statuses", forward("get", "/lead-statuses"));
 router.patch("/partners/:id", forward("patch", (req) => `/partners/${req.params.id}`));
+router.get("/cases", forward("get", "/cases"));
+router.get("/cases/:caseRef", forward("get", (req) => `/cases/${req.params.caseRef}`));
 router.get("/support-tickets", forward("get", "/support-tickets"));
 router.patch("/support-tickets/:id", forward("patch", (req) => `/support-tickets/${req.params.id}`));
 

@@ -50,6 +50,12 @@ const TOP_TABS = [
     description: "Partner requests for additional Value Added Services, ready for review.",
   },
   {
+    key: "cases",
+    label: "Client Cases",
+    title: "Partner Client Cases",
+    description: "Visa Support cases shared between Nomads clients, approved partners and the Master Panel.",
+  },
+  {
     key: "follow-ups",
     label: "Follow-ups",
     title: "Follow-ups",
@@ -705,6 +711,15 @@ const commissionTone = {
   paid: "border-emerald-200 bg-emerald-50 text-emerald-700",
 };
 
+const caseTone = (status) => {
+  if (["completed", "payment_confirmed", "quote_accepted"].includes(status)) return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (["partner_declined", "cancelled"].includes(status)) return "border-rose-200 bg-rose-50 text-rose-700";
+  if (["awaiting_partner", "payment_pending"].includes(status)) return "border-amber-200 bg-amber-50 text-amber-700";
+  return "border-blue-200 bg-blue-50 text-blue-700";
+};
+
+const caseLabel = (status) => String(status || "--").replaceAll("_", " ");
+
 const ValueAddsPartnersNew = () => {
   const axiosPrivate = useAxiosPrivate();
   const queryClient = useQueryClient();
@@ -713,6 +728,7 @@ const ValueAddsPartnersNew = () => {
   const [selectedServices, setSelectedServices] = useState([]);
   const [planFilter, setPlanFilter] = useState("all");
   const [viewingPartner, setViewingPartner] = useState(null);
+  const [viewingCase, setViewingCase] = useState(null);
   const [showFollowUpModal, setShowFollowUpModal] = useState(false);
   const [showCommissionModal, setShowCommissionModal] = useState(false);
   const activeTab = TOP_TABS.find((tab) => tab.key === activeTopTab) || TOP_TABS[0];
@@ -726,6 +742,12 @@ const ValueAddsPartnersNew = () => {
     queryKey: ["partnerServiceAccessRequests"],
     queryFn: async () => (await axiosPrivate.get("/api/onboarded-partners/service-access-requests")).data?.data || [],
     enabled: activeTopTab === "all" || activeTopTab === "requests",
+  });
+
+  const { data: cases = [], isPending: casesPending } = useQuery({
+    queryKey: ["onboardedPartnerCases"],
+    queryFn: async () => (await axiosPrivate.get("/api/onboarded-partners/cases")).data?.data || [],
+    enabled: activeTopTab === "cases",
   });
 
   const { data: followUps = [], isPending: followUpsPending } = useQuery({
@@ -852,6 +874,7 @@ const ValueAddsPartnersNew = () => {
   const isPending =
     (activeTopTab === "follow-ups" && followUpsPending) ||
     (activeTopTab === "commission" && commissionsPending) ||
+    (activeTopTab === "cases" && casesPending) ||
     (activeTopTab === "all" && partnersPending);
 
   return (
@@ -932,6 +955,25 @@ const ValueAddsPartnersNew = () => {
                   onView={setViewingPartner}
                   onToggleActive={(partner) => updatePartner.mutate({ id: partner._id, isActive: !(partner.isActive !== false) })}
                 />
+              </div>
+            </>
+          ) : activeTopTab === "cases" ? (
+            <>
+              <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatTile label="Total Cases" value={cases.length} icon={FileText} tone="slate" />
+                <StatTile label="Awaiting Partner" value={cases.filter((item) => item.status === "awaiting_partner").length} icon={Clock} tone="amber" />
+                <StatTile label="Active Cases" value={cases.filter((item) => ["accepted_awaiting_quote", "quote_received", "negotiating", "quote_accepted", "payment_pending", "payment_confirmed", "in_progress"].includes(item.status)).length} icon={Target} tone="blue" />
+                <StatTile label="Completed" value={cases.filter((item) => item.status === "completed").length} icon={CheckCircle2} tone="emerald" />
+              </div>
+              <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm backdrop-blur-md">
+                <div className="flex-1 overflow-x-auto">
+                  <table className="w-full min-w-[1080px] text-left">
+                    <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500"><tr><th className="px-5 py-4">Case</th><th className="px-5 py-4">Client</th><th className="px-5 py-4">Service</th><th className="px-5 py-4">Destination</th><th className="px-5 py-4">Partner</th><th className="px-5 py-4">Waiting On</th><th className="px-5 py-4">Status</th><th className="px-5 py-4">Updated</th><th className="px-5 py-4 text-center">Action</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100/60">
+                      {cases.length ? cases.map((item) => <tr key={item._id} className="hover:bg-slate-50/50"><td className="whitespace-nowrap px-5 py-4 font-pmedium text-[#1E3D73]">{item.caseRef}</td><td className="px-5 py-4"><p className="whitespace-nowrap font-pmedium text-slate-900">{item.clientSnapshot?.fullName || "--"}</p><p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-400">{item.clientSnapshot?.email}</p></td><td className="whitespace-nowrap px-5 py-4">{serviceLabel(item.service)}</td><td className="whitespace-nowrap px-5 py-4">{[item.requestDetails?.destinationCountry, item.requestDetails?.destinationState].filter(Boolean).join(" · ") || "--"}</td><td className="whitespace-nowrap px-5 py-4">{item.partnerSnapshot?.companyName || item.selectedPartnerId?.fullName || "Not selected"}</td><td className="whitespace-nowrap px-5 py-4 capitalize">{item.waitingOn}</td><td className="whitespace-nowrap px-5 py-4"><span className={`rounded-full border px-2.5 py-1 text-[9px] font-pmedium uppercase tracking-wider ${caseTone(item.status)}`}>{caseLabel(item.status)}</span></td><td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDateLabel(item.updatedAt)}</td><td className="px-5 py-4 text-center"><button type="button" onClick={() => setViewingCase(item)} className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100" title="View case"><Eye size={15} /></button></td></tr>) : <tr><td colSpan={9} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">No client cases have been shared yet.</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </>
           ) : activeTopTab === "requests" ? (
@@ -1098,6 +1140,14 @@ const ValueAddsPartnersNew = () => {
           requests={serviceRequests}
           onClose={() => setViewingPartner(null)}
         />
+      ) : null}
+      {viewingCase ? (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0F172A]/40 p-3 backdrop-blur-sm" onClick={() => setViewingCase(null)}>
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start justify-between border-b border-slate-100 bg-blue-50/30 p-5"><div><p className="text-[10px] font-pmedium uppercase tracking-widest text-blue-600">Partner Client Case</p><h2 className="mt-1 text-lg font-pmedium text-slate-900">{viewingCase.caseRef}</h2></div><button type="button" onClick={() => setViewingCase(null)} className="rounded-xl bg-white p-2 text-slate-500 shadow-sm"><X size={16} /></button></div>
+            <div className="space-y-5 p-5"><div className="grid grid-cols-1 gap-4 rounded-2xl bg-slate-50 p-4 sm:grid-cols-2"><DetailField label="Client" value={viewingCase.clientSnapshot?.fullName} /><DetailField label="Email" value={viewingCase.clientSnapshot?.email} /><DetailField label="Nationality" value={viewingCase.clientSnapshot?.nationality} /><DetailField label="Contact" value={[viewingCase.clientSnapshot?.contactCode, viewingCase.clientSnapshot?.contactNumber].filter(Boolean).join(" ")} /></div><div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 p-4 sm:grid-cols-2"><DetailField label="Service" value={serviceLabel(viewingCase.service)} /><DetailField label="Visa Type" value={viewingCase.requestDetails?.visaType} /><DetailField label="Destination" value={[viewingCase.requestDetails?.destinationCountry, viewingCase.requestDetails?.destinationState].filter(Boolean).join(" · ")} /><DetailField label="Partner" value={viewingCase.partnerSnapshot?.companyName || viewingCase.selectedPartnerId?.fullName || "Not selected"} /><DetailField label="Waiting On" value={viewingCase.waitingOn} /><DetailField label="Status" value={caseLabel(viewingCase.status)} /></div>{viewingCase.requestDetails?.comments ? <div className="rounded-2xl border border-slate-100 p-4"><DetailField label="Client Note" value={viewingCase.requestDetails.comments} /></div> : null}</div>
+          </div>
+        </div>
       ) : null}
       {showFollowUpModal ? (
         <FollowUpModal
