@@ -71,6 +71,7 @@ const siteAnalyticsRoutes = require("./routes/siteAnalyticsRoutes");
 const companyVerificationLeadsRoutes = require("./routes/companyVerificationLeadsRoutes");
 const verificationServiceRoutes = require("./routes/verificationServiceRoutes");
 const hostPanelVerificationRoutes = require("./routes/hostPanelVerificationRoutes");
+const partnerBillingRoutes = require("./routes/partnerBillingRoutes");
 
 const {
   getTemplate,
@@ -207,6 +208,9 @@ app.use(
 // renew/change-plan) — auth is verifyNomadsServiceKey inside the router
 // itself, not verifyJwt/auditLogger (those are for staff browser sessions).
 app.use("/api/internal/verification-payments", verificationServiceRoutes);
+// Partners Panel uses Master Panel's Stripe account through this protected
+// server-to-server API. Stripe credentials never leave Master Panel.
+app.use("/api/internal/partner-billing", partnerBillingRoutes);
 // Server-to-server only (HostPanel backend calling in when a host requests/
 // renews/changes their verification plan) — auth is verifyHostPanelServiceKey
 // inside the router itself, same reasoning as verificationServiceRoutes above.

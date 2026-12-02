@@ -159,6 +159,7 @@ import AllLeads from "../pages/Dashboard/Leads/AllLeads";
 import ContributorLeads from "../pages/Dashboard/Leads/ContributorLeads";
 import ValueAddsPartnerLeads from "../pages/Dashboard/Leads/ValueAddsPartnerLeads";
 import ValueAddsPartnersNew from "../pages/Dashboard/ValueAddsPartnersNew/ValueAddsPartnersNew";
+import PartnerPlanPricing from "../pages/Dashboard/ValueAddsPartnersNew/PartnerPlanPricing";
 import SignupLeads from "../pages/Dashboard/Leads/SignupLeads";
 import PlanPricingSettings from "../pages/Dashboard/Leads/PlanPricingSettings";
 import CompanyVerificationLeads from "../pages/Dashboard/Leads/CompanyVerificationLeads";
@@ -321,6 +322,10 @@ export const routes = createBrowserRouter([
                   {
                     path: "plan-pricing",
                     element: <PlanPricingSettings />,
+                  },
+                  {
+                    path: "partner-plan-pricing",
+                    element: <PartnerPlanPricing />,
                   },
                   {
                     path: "company-verification-leads",

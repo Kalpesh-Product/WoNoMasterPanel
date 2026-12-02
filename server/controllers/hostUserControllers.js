@@ -20,6 +20,10 @@ const {
   handleSubscriptionUpdated,
   handleSubscriptionPaymentFailed,
 } = require("./planPaymentControllers");
+const {
+  handlePartnerPlanCheckoutCompleted,
+  handlePartnerPlanSubscriptionDeleted,
+} = require("./partnerBillingControllers");
 const { getBasicPlanPriceUsd } = require("../services/modulePricingService");
 const Workspace = require("../models/hostCompany/Workspace");
 const WorkspaceMember = require("../models/hostCompany/WorkspaceMember");
@@ -4215,9 +4219,14 @@ const handleStripeWebhook = async (req, res) => {
     // routed by mode instead.
     if (session.mode === "subscription") {
       try {
-        await handleTrialSubscriptionCheckoutCompleted(session);
+        if (session.metadata?.kind === "partner_plan_upgrade") {
+          await handlePartnerPlanCheckoutCompleted(session);
+        } else {
+          await handleTrialSubscriptionCheckoutCompleted(session);
+        }
       } catch (error) {
-        console.error("Failed to finalize trial subscription checkout:", error);
+        console.error("Failed to finalize subscription checkout:", error);
+        return res.status(500).json({ message: "Webhook processing failed." });
       }
     } else if (session.payment_link) {
       try {
@@ -4343,9 +4352,13 @@ const handleStripeWebhook = async (req, res) => {
     }
   } else if (event.type === "customer.subscription.deleted") {
     try {
-      await handleSubscriptionCanceled(event.data.object);
+      const handledAsPartnerPlan = await handlePartnerPlanSubscriptionDeleted(event.data.object);
+      if (!handledAsPartnerPlan) {
+        await handleSubscriptionCanceled(event.data.object);
+      }
     } catch (error) {
       console.error("Failed to process customer.subscription.deleted:", error);
+      return res.status(500).json({ message: "Webhook processing failed." });
     }
   } else if (event.type === "invoice.payment_failed") {
     try {
