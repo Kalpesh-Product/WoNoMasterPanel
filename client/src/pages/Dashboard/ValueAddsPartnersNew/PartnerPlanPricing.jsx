@@ -7,6 +7,8 @@ const emptyTier = { monthlyPrice: 0, annualPrice: 0, leadAllowance: 0, isActive:
 const initialSettings = {
   currency: "USD",
   responseExpiryHours: 24,
+  quoteResponseExpiryHours: 24,
+  visaServiceCommissionPercent: 10,
   plans: {
     free: { ...emptyTier, leadAllowance: 5 },
     starter: { ...emptyTier, monthlyPrice: 50, annualPrice: 504, leadAllowance: 10 },
@@ -110,8 +112,10 @@ const PartnerPlanPricing = () => {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="block text-[11px] font-pmedium uppercase tracking-[0.08em] text-slate-500">Billing currency<input value={settings.currency} maxLength={3} onChange={(event) => setSettings((current) => ({ ...current, currency: event.target.value.toUpperCase() }))} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 px-3 text-[12px] outline-none focus:border-blue-500" /></label>
           <NumberField label="Partner response expiry (hours)" min={1} max={168} value={settings.responseExpiryHours} onChange={(value) => setSettings((current) => ({ ...current, responseExpiryHours: value }))} />
+          <NumberField label="Quote submission expiry (hours)" min={1} max={168} value={settings.quoteResponseExpiryHours} onChange={(value) => setSettings((current) => ({ ...current, quoteResponseExpiryHours: value }))} />
+          <NumberField label="WONO commission on Visa Support quotes (%)" min={0} max={100} value={settings.visaServiceCommissionPercent} onChange={(value) => setSettings((current) => ({ ...current, visaServiceCommissionPercent: value }))} />
         </div>
-        <p className="mt-3 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] font-pregular leading-4 text-amber-700">The expiry setting applies to newly selected partners. Existing assignments keep their original deadline.</p>
+        <p className="mt-3 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2 text-[10px] font-pregular leading-4 text-amber-700">The response expiry applies to newly selected partners; the quote submission expiry starts once a partner accepts a lead (and again after each revision request) and reverts the case to the client if the partner never sends a quote in time. Existing deadlines keep running on their original window. The commission % is locked onto each quote the moment a partner submits it, so changing it here never affects quotes already sent to a client.</p>
       </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-3">

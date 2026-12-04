@@ -211,6 +211,8 @@ app.use("/api/internal/verification-payments", verificationServiceRoutes);
 // Partners Panel uses Master Panel's Stripe account through this protected
 // server-to-server API. Stripe credentials never leave Master Panel.
 app.use("/api/internal/partner-billing", partnerBillingRoutes);
+// Same reasoning as partner-billing above, for Visa Support quote payments.
+app.use("/api/internal/visa-quote-payments", require("./routes/visaQuotePaymentRoutes"));
 // Server-to-server only (HostPanel backend calling in when a host requests/
 // renews/changes their verification plan) — auth is verifyHostPanelServiceKey
 // inside the router itself, same reasoning as verificationServiceRoutes above.

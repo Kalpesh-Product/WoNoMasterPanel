@@ -13,6 +13,10 @@ const {
   handleVerificationPaymentWebhookEvent,
 } = require("./companyVerificationPaymentsControllers");
 const {
+  handleVisaQuotePaymentWebhookEvent,
+} = require("./visaQuotePaymentsControllers");
+const VisaQuotePaymentLink = require("../models/VisaQuotePaymentLink");
+const {
   handlePlanPaymentWebhookEvent,
   handleTrialSubscriptionCheckoutCompleted,
   handleSubscriptionInvoicePaid,
@@ -4333,7 +4337,14 @@ const handleStripeWebhook = async (req, res) => {
             if (isKnownPlanLink) {
               await handlePlanPaymentWebhookEvent(session);
             } else {
-              await handleVerificationPaymentWebhookEvent(session);
+              const isKnownVisaQuoteLink = await VisaQuotePaymentLink.exists({
+                stripePaymentLinkId: session.payment_link,
+              });
+              if (isKnownVisaQuoteLink) {
+                await handleVisaQuotePaymentWebhookEvent(session);
+              } else {
+                await handleVerificationPaymentWebhookEvent(session);
+              }
             }
           }
         }
