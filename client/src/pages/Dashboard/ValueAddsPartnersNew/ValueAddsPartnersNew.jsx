@@ -8,20 +8,25 @@ import {
   Clock,
   DollarSign,
   Eye,
+  ExternalLink,
   FileText,
   LayoutGrid,
   Mail,
   Phone,
-  Plus,
   Power,
+  ReceiptText,
   Search,
+  Star,
   Target,
   Users,
+  WalletCards,
   X,
 } from "lucide-react";
 import PageFrame from "../../../components/Pages/PageFrame";
+import DataTable from "../../../components/Tables/DataTable";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import RequestedPartnerAccess from "../Leads/RequestedPartnerAccess";
+import PartnerCaseTrackingPanel from "./PartnerCaseTrackingPanel";
 
 // Tracks partners once they've actually joined Partners Panel (via the
 // invite -> register flow in Value Adds Partner Leads) — separate from that
@@ -56,6 +61,12 @@ const TOP_TABS = [
     description: "Visa Support cases shared between Nomads clients, approved partners and the Master Panel.",
   },
   {
+    key: "reviews",
+    label: "Reviews & Ratings",
+    title: "Partner Reviews & Ratings",
+    description: "Verified client feedback submitted after completed partner service cases.",
+  },
+  {
     key: "follow-ups",
     label: "Follow-ups",
     title: "Follow-ups",
@@ -80,6 +91,38 @@ const formatDateLabel = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
   return date.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" });
+};
+
+const formatCurrency = (value, currency = "USD") => {
+  const amount = Number(value || 0);
+  const normalizedCurrency = String(currency || "USD").toUpperCase();
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: normalizedCurrency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${normalizedCurrency} ${amount.toFixed(2)}`;
+  }
+};
+
+const formatPayoutMonth = (value) => {
+  if (!value || !/^\d{4}-\d{2}$/.test(value)) return "Unscheduled";
+  const [year, month] = value.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+};
+
+const formatCurrencyTotals = (rows, valueKey) => {
+  const totals = rows.reduce((result, row) => {
+    const currency = String(row.currency || "USD").toUpperCase();
+    result[currency] = (result[currency] || 0) + Number(row[valueKey] ?? row.amount ?? 0);
+    return result;
+  }, {});
+  const entries = Object.entries(totals);
+  if (!entries.length) return formatCurrency(0, "USD");
+  return entries.map(([currency, value]) => formatCurrency(value, currency)).join(" · ");
 };
 
 const getInitials = (value) =>
@@ -236,35 +279,10 @@ const StatTile = ({ label, value, icon: Icon, tone }) => {
   );
 };
 
-const Modal = ({ title, onClose, children, onSubmit, submitLabel = "Save", isSubmitting }) => (
-  <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0F172A]/40 p-3 backdrop-blur-sm" onClick={onClose}>
-    <form
-      onClick={(event) => event.stopPropagation()}
-      onSubmit={onSubmit}
-      className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white shadow-2xl"
-    >
-      <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-blue-50/30 p-5">
-        <h2 className="text-base font-pmedium tracking-tight text-slate-800">{title}</h2>
-        <button type="button" onClick={onClose} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 shadow-sm hover:bg-slate-50 hover:text-slate-700">
-          <X size={16} />
-        </button>
-      </div>
-      <div className="space-y-3.5 overflow-y-auto p-5">{children}</div>
-      <div className="flex shrink-0 gap-2 border-t border-slate-100 bg-slate-50 p-4">
-        <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-slate-200 bg-white py-2.5 text-[12px] font-pmedium text-slate-600 shadow-sm hover:bg-slate-100">
-          Cancel
-        </button>
-        <button type="submit" disabled={isSubmitting} className="flex-1 rounded-xl bg-[#2563EB] py-2.5 text-[12px] font-pmedium text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-          {submitLabel}
-        </button>
-      </div>
-    </form>
-  </div>
-);
-
 const fieldClass =
   "w-full rounded-lg border border-slate-200/60 bg-white px-3.5 py-2.5 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20";
-const labelClass = "mb-1 block text-[9px] font-pmedium uppercase tracking-widest text-slate-500";
+const tableFilterClass =
+  "min-w-[160px] rounded-lg border border-slate-200/60 bg-white px-3.5 py-2.5 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20";
 
 const DetailField = ({ label, value }) => (
   <div className="min-w-0">
@@ -440,158 +458,6 @@ const PartnerViewModal = ({ partner, requests = [], onClose }) => {
   );
 };
 
-const FollowUpModal = ({ partners, onClose, onCreate, isSubmitting }) => {
-  const [partnerId, setPartnerId] = useState(partners[0]?._id || "");
-  const selectedPartner = partners.find((p) => p._id === partnerId);
-  const serviceOptions = selectedPartner ? getPartnerServices(selectedPartner) : VERTICALS.map((v) => v.service);
-  const [service, setService] = useState(serviceOptions[0] || "");
-  const [leadRefCode, setLeadRefCode] = useState("");
-  const [clientName, setClientName] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
-  const [waitingOn, setWaitingOn] = useState("client");
-  const [reason, setReason] = useState("");
-  const [dueAt, setDueAt] = useState("");
-
-  return (
-    <Modal
-      title="New Follow-up"
-      onClose={onClose}
-      isSubmitting={isSubmitting}
-      submitLabel="Add Follow-up"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!partnerId || !clientName || !dueAt) {
-          toast.error("Partner, client name and due date are required.");
-          return;
-        }
-        onCreate({ partnerId, service, leadRefCode, clientName, clientEmail, waitingOn, reason, dueAt });
-      }}
-    >
-      <div>
-        <label className={labelClass}>Partner</label>
-        <select value={partnerId} onChange={(e) => setPartnerId(e.target.value)} className={fieldClass}>
-          {partners.map((p) => (
-            <option key={p._id} value={p._id}>
-              {p.fullName} ({p.email})
-            </option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label className={labelClass}>Service</label>
-        <select value={service} onChange={(e) => setService(e.target.value)} className={fieldClass}>
-          {serviceOptions.map((s) => (
-            <option key={s} value={s}>
-              {VERTICALS.find((v) => v.service === s)?.label || s}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={labelClass}>Lead / Ref Code</label>
-          <input value={leadRefCode} onChange={(e) => setLeadRefCode(e.target.value)} className={fieldClass} placeholder="WO-VS-1048" />
-        </div>
-        <div>
-          <label className={labelClass}>Waiting On</label>
-          <select value={waitingOn} onChange={(e) => setWaitingOn(e.target.value)} className={fieldClass}>
-            <option value="client">Client</option>
-            <option value="partner">Partner</option>
-          </select>
-        </div>
-        <div>
-          <label className={labelClass}>Client Name</label>
-          <input value={clientName} onChange={(e) => setClientName(e.target.value)} className={fieldClass} />
-        </div>
-        <div>
-          <label className={labelClass}>Client Email</label>
-          <input type="email" value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} className={fieldClass} />
-        </div>
-        <div>
-          <label className={labelClass}>Due Date</label>
-          <input type="date" value={dueAt} onChange={(e) => setDueAt(e.target.value)} className={fieldClass} />
-        </div>
-      </div>
-      <div>
-        <label className={labelClass}>Reason</label>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} className={fieldClass} placeholder="No reply to revised quote" />
-      </div>
-    </Modal>
-  );
-};
-
-const CommissionModal = ({ partners, onClose, onCreate, isSubmitting }) => {
-  const [partnerId, setPartnerId] = useState(partners[0]?._id || "");
-  const selectedPartner = partners.find((p) => p._id === partnerId);
-  const serviceOptions = selectedPartner ? getPartnerServices(selectedPartner) : VERTICALS.map((v) => v.service);
-  const [service, setService] = useState(serviceOptions[0] || "");
-  const [leadRefCode, setLeadRefCode] = useState("");
-  const [amount, setAmount] = useState("");
-  const [currency, setCurrency] = useState("USD");
-  const [dueDate, setDueDate] = useState("");
-  const [note, setNote] = useState("");
-
-  return (
-    <Modal
-      title="New Commission"
-      onClose={onClose}
-      isSubmitting={isSubmitting}
-      submitLabel="Add Commission"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!partnerId || !amount) {
-          toast.error("Partner and amount are required.");
-          return;
-        }
-        onCreate({ partnerId, service, leadRefCode, amount: Number(amount), currency, dueDate, note });
-      }}
-    >
-      <div>
-        <label className={labelClass}>Partner</label>
-        <select value={partnerId} onChange={(e) => setPartnerId(e.target.value)} className={fieldClass}>
-          {partners.map((p) => (
-            <option key={p._id} value={p._id}>
-              {p.fullName} ({p.email})
-            </option>
-          ))}
-        </select>
-      </div>
-      <div>
-        <label className={labelClass}>Service</label>
-        <select value={service} onChange={(e) => setService(e.target.value)} className={fieldClass}>
-          {serviceOptions.map((s) => (
-            <option key={s} value={s}>
-              {VERTICALS.find((v) => v.service === s)?.label || s}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className={labelClass}>Lead / Ref Code</label>
-          <input value={leadRefCode} onChange={(e) => setLeadRefCode(e.target.value)} className={fieldClass} />
-        </div>
-        <div>
-          <label className={labelClass}>Due Date</label>
-          <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={fieldClass} />
-        </div>
-        <div>
-          <label className={labelClass}>Amount</label>
-          <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={fieldClass} />
-        </div>
-        <div>
-          <label className={labelClass}>Currency</label>
-          <input value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} className={fieldClass} maxLength={3} />
-        </div>
-      </div>
-      <div>
-        <label className={labelClass}>Note</label>
-        <input value={note} onChange={(e) => setNote(e.target.value)} className={fieldClass} />
-      </div>
-    </Modal>
-  );
-};
-
 const PartnersTable = ({ partners, onView, onToggleActive }) => (
   <div className="flex-1 overflow-x-auto">
     <table className="w-full min-w-[860px] text-left">
@@ -729,8 +595,13 @@ const ValueAddsPartnersNew = () => {
   const [planFilter, setPlanFilter] = useState("all");
   const [viewingPartner, setViewingPartner] = useState(null);
   const [viewingCase, setViewingCase] = useState(null);
-  const [showFollowUpModal, setShowFollowUpModal] = useState(false);
-  const [showCommissionModal, setShowCommissionModal] = useState(false);
+  const [caseSearch, setCaseSearch] = useState("");
+  const [caseStatusFilter, setCaseStatusFilter] = useState("all");
+  const [followUpSearch, setFollowUpSearch] = useState("");
+  const [followUpStatusFilter, setFollowUpStatusFilter] = useState("active");
+  const [commissionSearch, setCommissionSearch] = useState("");
+  const [commissionStatusFilter, setCommissionStatusFilter] = useState("all");
+  const [payoutMonthFilter, setPayoutMonthFilter] = useState("all");
   const activeTab = TOP_TABS.find((tab) => tab.key === activeTopTab) || TOP_TABS[0];
 
   const { data: partners = [], isPending: partnersPending } = useQuery({
@@ -748,6 +619,12 @@ const ValueAddsPartnersNew = () => {
     queryKey: ["onboardedPartnerCases"],
     queryFn: async () => (await axiosPrivate.get("/api/onboarded-partners/cases")).data?.data || [],
     enabled: activeTopTab === "cases",
+  });
+
+  const { data: reviews = [], isPending: reviewsPending } = useQuery({
+    queryKey: ["onboardedPartnerReviews"],
+    queryFn: async () => (await axiosPrivate.get("/api/onboarded-partners/reviews")).data?.data || [],
+    enabled: activeTopTab === "reviews",
   });
 
   const { data: followUps = [], isPending: followUpsPending } = useQuery({
@@ -775,35 +652,6 @@ const ValueAddsPartnersNew = () => {
       queryClient.invalidateQueries({ queryKey: ["onboardedPartners"] });
     },
     onError: (error) => toast.error(error.response?.data?.message || "Failed to update partner."),
-  });
-
-  const createFollowUp = useMutation({
-    mutationFn: async (body) => (await axiosPrivate.post("/api/onboarded-partners/follow-ups", body)).data,
-    onSuccess: () => {
-      toast.success("Follow-up added.");
-      queryClient.invalidateQueries({ queryKey: ["onboardedPartnerFollowUps"] });
-      setShowFollowUpModal(false);
-    },
-    onError: (error) => toast.error(error.response?.data?.message || "Failed to add follow-up."),
-  });
-
-  const updateFollowUp = useMutation({
-    mutationFn: async ({ id, ...body }) => (await axiosPrivate.patch(`/api/onboarded-partners/follow-ups/${id}`, body)).data,
-    onSuccess: () => {
-      toast.success("Follow-up updated.");
-      queryClient.invalidateQueries({ queryKey: ["onboardedPartnerFollowUps"] });
-    },
-    onError: (error) => toast.error(error.response?.data?.message || "Failed to update follow-up."),
-  });
-
-  const createCommission = useMutation({
-    mutationFn: async (body) => (await axiosPrivate.post("/api/onboarded-partners/commissions", body)).data,
-    onSuccess: () => {
-      toast.success("Commission logged.");
-      queryClient.invalidateQueries({ queryKey: ["onboardedPartnerCommissions"] });
-      setShowCommissionModal(false);
-    },
-    onError: (error) => toast.error(error.response?.data?.message || "Failed to log commission."),
   });
 
   const updateCommission = useMutation({
@@ -858,23 +706,70 @@ const ValueAddsPartnersNew = () => {
     [followUps],
   );
 
-  const commissionTotals = useMemo(
-    () =>
-      commissions.reduce(
-        (totals, c) => {
-          if (c.status === "paid") totals.paid += c.amount;
-          else totals.pending += c.amount;
-          return totals;
-        },
-        { pending: 0, paid: 0 },
-      ),
+  const visibleCases = useMemo(() => {
+    const query = normalize(caseSearch);
+    return cases.filter((item) => {
+      const matchesStatus = caseStatusFilter === "all" || item.status === caseStatusFilter;
+      const matchesSearch = !query || [
+        item.caseRef,
+        item.clientSnapshot?.fullName,
+        item.clientSnapshot?.email,
+        item.partnerSnapshot?.companyName,
+        item.selectedPartnerId?.fullName,
+        item.requestDetails?.destinationCountry,
+      ].some((value) => normalize(value).includes(query));
+      return matchesStatus && matchesSearch;
+    });
+  }, [caseSearch, caseStatusFilter, cases]);
+
+  const visibleFollowUps = useMemo(() => {
+    const query = normalize(followUpSearch);
+    return followUps.filter((item) => {
+      const status = followUpStatusOf(item);
+      const matchesStatus = followUpStatusFilter === "all"
+        || (followUpStatusFilter === "active" && status !== "resolved")
+        || status === followUpStatusFilter;
+      const matchesSearch = !query || [
+        item.leadRefCode,
+        item.clientName,
+        item.clientEmail,
+        item.partnerId?.fullName,
+        item.reason,
+      ].some((value) => normalize(value).includes(query));
+      return matchesStatus && matchesSearch;
+    });
+  }, [followUpSearch, followUpStatusFilter, followUps]);
+
+  const payoutMonths = useMemo(
+    () => [...new Set(commissions.map((item) => item.payoutMonth).filter(Boolean))].sort().reverse(),
     [commissions],
   );
+
+  const visibleCommissions = useMemo(() => {
+    const query = normalize(commissionSearch);
+    return commissions.filter((item) => {
+      const matchesStatus = commissionStatusFilter === "all" || item.status === commissionStatusFilter;
+      const matchesMonth = payoutMonthFilter === "all" || item.payoutMonth === payoutMonthFilter;
+      const matchesSearch = !query || [
+        item.leadRefCode,
+        item.clientName,
+        item.partnerCompanyName,
+        item.partnerId?.fullName,
+        item.partnerId?.email,
+        item.stripeInvoiceId,
+      ].some((value) => normalize(value).includes(query));
+      return matchesStatus && matchesMonth && matchesSearch;
+    });
+  }, [commissionSearch, commissionStatusFilter, commissions, payoutMonthFilter]);
+
+  const pendingCommissions = commissions.filter((item) => item.status !== "paid");
+  const paidCommissions = commissions.filter((item) => item.status === "paid");
 
   const isPending =
     (activeTopTab === "follow-ups" && followUpsPending) ||
     (activeTopTab === "commission" && commissionsPending) ||
     (activeTopTab === "cases" && casesPending) ||
+    (activeTopTab === "reviews" && reviewsPending) ||
     (activeTopTab === "all" && partnersPending);
 
   return (
@@ -959,176 +854,240 @@ const ValueAddsPartnersNew = () => {
             </>
           ) : activeTopTab === "cases" ? (
             <>
-              <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="grid shrink-0 grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
                 <StatTile label="Total Cases" value={cases.length} icon={FileText} tone="slate" />
-                <StatTile label="Awaiting Partner" value={cases.filter((item) => item.status === "awaiting_partner").length} icon={Clock} tone="amber" />
-                <StatTile label="Active Cases" value={cases.filter((item) => ["accepted_awaiting_quote", "quote_received", "negotiating", "quote_accepted", "payment_pending", "payment_confirmed", "in_progress"].includes(item.status)).length} icon={Target} tone="blue" />
+                <StatTile label="Waiting on Partner" value={cases.filter((item) => item.waitingOn === "partner").length} icon={Users} tone="amber" />
+                <StatTile label="Waiting on Client" value={cases.filter((item) => item.waitingOn === "client").length} icon={Clock} tone="indigo" />
+                <StatTile label="Payment Due" value={cases.filter((item) => item.waitingOn === "payment").length} icon={DollarSign} tone="rose" />
+                <StatTile label="Applications" value={cases.filter((item) => ["payment_confirmed", "in_progress"].includes(item.status)).length} icon={Target} tone="blue" />
                 <StatTile label="Completed" value={cases.filter((item) => item.status === "completed").length} icon={CheckCircle2} tone="emerald" />
               </div>
-              <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm backdrop-blur-md">
-                <div className="flex-1 overflow-x-auto">
-                  <table className="w-full min-w-[1080px] text-left">
-                    <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500"><tr><th className="px-5 py-4">Case</th><th className="px-5 py-4">Client</th><th className="px-5 py-4">Service</th><th className="px-5 py-4">Destination</th><th className="px-5 py-4">Partner</th><th className="px-5 py-4">Waiting On</th><th className="px-5 py-4">Status</th><th className="px-5 py-4">Updated</th><th className="px-5 py-4 text-center">Action</th></tr></thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {cases.length ? cases.map((item) => <tr key={item._id} className="hover:bg-slate-50/50"><td className="whitespace-nowrap px-5 py-4 font-pmedium text-[#1E3D73]">{item.caseRef}</td><td className="px-5 py-4"><p className="whitespace-nowrap font-pmedium text-slate-900">{item.clientSnapshot?.fullName || "--"}</p><p className="mt-0.5 whitespace-nowrap text-[10px] text-slate-400">{item.clientSnapshot?.email}</p></td><td className="whitespace-nowrap px-5 py-4">{serviceLabel(item.service)}</td><td className="whitespace-nowrap px-5 py-4">{[item.requestDetails?.destinationCountry, item.requestDetails?.destinationState].filter(Boolean).join(" · ") || "--"}</td><td className="whitespace-nowrap px-5 py-4">{item.partnerSnapshot?.companyName || item.selectedPartnerId?.fullName || "Not selected"}</td><td className="whitespace-nowrap px-5 py-4 capitalize">{item.waitingOn}</td><td className="whitespace-nowrap px-5 py-4"><span className={`rounded-full border px-2.5 py-1 text-[9px] font-pmedium uppercase tracking-wider ${caseTone(item.status)}`}>{caseLabel(item.status)}</span></td><td className="whitespace-nowrap px-5 py-4 text-slate-500">{formatDateLabel(item.updatedAt)}</td><td className="px-5 py-4 text-center"><button type="button" onClick={() => setViewingCase(item)} className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100" title="View case"><Eye size={15} /></button></td></tr>) : <tr><td colSpan={9} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">No client cases have been shared yet.</td></tr>}
-                    </tbody>
-                  </table>
-                </div>
+              <DataTable
+                rows={visibleCases}
+                rowKey={(item) => item._id || item.caseRef}
+                minWidth={1220}
+                searchValue={caseSearch}
+                onSearchChange={setCaseSearch}
+                searchPlaceholder="Search case, client, partner or destination..."
+                filters={
+                  <select value={caseStatusFilter} onChange={(event) => setCaseStatusFilter(event.target.value)} className={tableFilterClass} aria-label="Filter client cases by status">
+                    <option value="all">All statuses</option>
+                    {[...new Set(cases.map((item) => item.status).filter(Boolean))].map((status) => <option key={status} value={status}>{caseLabel(status)}</option>)}
+                  </select>
+                }
+                emptyText={caseSearch || caseStatusFilter !== "all" ? "No client cases match these filters." : "No client cases have been shared yet."}
+                emptyIcon={FileText}
+                columns={[
+                  {
+                    key: "case",
+                    header: "Case",
+                    minWidth: 150,
+                    render: (item) => <div><p className="font-pmedium text-[#1E3D73]">{item.caseRef}</p><p className="mt-0.5 text-[10px] text-slate-400">{serviceLabel(item.service)}</p></div>,
+                  },
+                  {
+                    key: "client",
+                    header: "Client",
+                    minWidth: 210,
+                    render: (item) => <div><p className="font-pmedium text-slate-900">{item.clientSnapshot?.fullName || "--"}</p><p className="mt-0.5 text-[10px] text-slate-400">{item.clientSnapshot?.email || "--"}</p></div>,
+                  },
+                  {
+                    key: "journey",
+                    header: "Journey",
+                    minWidth: 190,
+                    render: (item) => <div><p className="text-slate-700">{item.requestDetails?.originCountry || "--"} → {item.requestDetails?.destinationCountry || "--"}</p><p className="mt-0.5 text-[10px] text-slate-400">{item.requestDetails?.visaType || "Visa type not set"} · {item.requestDetails?.travellers || 1} traveller(s)</p></div>,
+                  },
+                  {
+                    key: "partner",
+                    header: "Partner",
+                    minWidth: 190,
+                    render: (item) => item.partnerSnapshot?.companyName || item.selectedPartnerId?.fullName || "Not selected",
+                  },
+                  {
+                    key: "waitingOn",
+                    header: "Next Action",
+                    render: (item) => <span className="inline-flex rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[9px] font-pmedium uppercase tracking-wider text-slate-600">{item.waitingOn === "closed" ? "Closed" : `Waiting on ${item.waitingOn}`}</span>,
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (item) => <span className={`rounded-full border px-2.5 py-1 text-[9px] font-pmedium uppercase tracking-wider ${caseTone(item.status)}`}>{caseLabel(item.status)}</span>,
+                  },
+                  { key: "updated", header: "Updated", render: (item) => <span className="text-slate-500">{formatDateLabel(item.updatedAt)}</span> },
+                ]}
+                actions={(item) => <button type="button" onClick={() => setViewingCase(item)} className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100" title="Open case workspace"><Eye size={15} /></button>}
+              />
+            </>
+          ) : activeTopTab === "reviews" ? (
+            <>
+              <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
+                <StatTile label="Total Reviews" value={reviews.length} icon={Star} tone="amber" />
+                <StatTile label="Average Rating" value={reviews.length ? `${(reviews.reduce((total, item) => total + Number(item.rating || 0), 0) / reviews.length).toFixed(1)} / 5` : "--"} icon={Target} tone="blue" />
+                <StatTile label="Five-star Reviews" value={reviews.filter((item) => Number(item.rating) === 5).length} icon={CheckCircle2} tone="emerald" />
+                <StatTile label="Needs Attention" value={reviews.filter((item) => Number(item.rating) <= 2).length} icon={Clock} tone="rose" />
               </div>
+              <DataTable
+                rows={reviews}
+                rowKey={(item) => item.id}
+                minWidth={1320}
+                emptyText="No completed-case reviews have been submitted yet."
+                emptyIcon={Star}
+                columns={[
+                  { key: "case", header: "Case", minWidth: 150, render: (item) => <div><p className="font-pmedium text-[#1E3D73]">{item.caseRef}</p><p className="mt-0.5 text-[10px] text-slate-400">{serviceLabel(item.service)}</p></div> },
+                  { key: "partner", header: "Partner", minWidth: 190, render: (item) => item.partnerName || "--" },
+                  { key: "client", header: "Client", minWidth: 160, render: (item) => item.clientName || "--" },
+                  { key: "destination", header: "Destination", minWidth: 170, render: (item) => item.destination || "--" },
+                  { key: "rating", header: "Rating", minWidth: 140, render: (item) => <div className="flex items-center gap-2"><span className="flex gap-0.5">{[1, 2, 3, 4, 5].map((value) => <Star key={value} size={13} className={value <= Number(item.rating) ? "fill-amber-400 text-amber-400" : "text-slate-200"} />)}</span><span>{item.rating}/5</span></div> },
+                  { key: "review", header: "Review", minWidth: 360, nowrap: false, cellClassName: "whitespace-normal", render: (item) => <p className="max-w-xl leading-5 text-slate-600">{item.review}</p> },
+                  { key: "date", header: "Submitted", minWidth: 140, render: (item) => formatDateLabel(item.submittedAt) },
+                ]}
+              />
             </>
           ) : activeTopTab === "requests" ? (
             <RequestedPartnerAccess embedded />
           ) : activeTopTab === "follow-ups" ? (
             <>
-              <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
                 <StatTile label="Open Follow-ups" value={followUpCounts.open} icon={Target} tone="slate" />
+                <StatTile label="Waiting on Partner" value={followUps.filter((item) => item.status !== "resolved" && item.waitingOn === "partner").length} icon={Users} tone="blue" />
+                <StatTile label="Waiting on Client" value={followUps.filter((item) => item.status !== "resolved" && item.waitingOn === "client").length} icon={Clock} tone="indigo" />
                 <StatTile label="Overdue" value={followUpCounts.overdue} icon={Clock} tone="rose" />
-                <StatTile label="Due Today" value={followUpCounts.dueToday} icon={Calendar} tone="amber" />
               </div>
-
-              <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm backdrop-blur-md">
-                <div className="flex items-center justify-end border-b border-slate-100/60 bg-slate-50/50 p-3 sm:p-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowFollowUpModal(true)}
-                    disabled={!partners.length}
-                    className="flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-[11px] font-pmedium text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Plus size={14} /> New Follow-up
-                  </button>
-                </div>
-                <div className="flex-1 overflow-x-auto">
-                  <table className="w-full min-w-[900px] text-left">
-                    <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                      <tr>
-                        <th className="px-5 py-4">Lead / Client</th>
-                        <th className="px-5 py-4">Partner</th>
-                        <th className="px-5 py-4">Waiting On</th>
-                        <th className="px-5 py-4">Due</th>
-                        <th className="px-5 py-4">Reason</th>
-                        <th className="px-5 py-4 text-center">Status</th>
-                        <th className="px-5 py-4 text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {followUps.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">No follow-ups logged.</td>
-                        </tr>
-                      ) : (
-                        followUps.map((fu) => {
-                          const status = followUpStatusOf(fu);
-                          return (
-                            <tr key={fu._id} className="hover:bg-slate-50/50">
-                              <td className="px-5 py-4">
-                                <p className="text-[12px] font-pmedium text-slate-900">{fu.leadRefCode || "--"}</p>
-                                <p className="text-[10px] font-pmedium text-slate-400">{fu.clientName}</p>
-                              </td>
-                              <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{fu.partnerId?.fullName || "--"}</td>
-                              <td className="px-5 py-4 text-[11px] font-pmedium capitalize text-slate-600">{fu.waitingOn}</td>
-                              <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">{formatDateLabel(fu.dueAt)}</td>
-                              <td className="max-w-[180px] truncate px-5 py-4 text-[11px] font-pmedium text-slate-600" title={fu.reason}>{fu.reason || "--"}</td>
-                              <td className="px-5 py-4 text-center">
-                                <span className={`rounded-full border px-3 py-1 text-[10px] font-pmedium uppercase tracking-wider ${followUpTone[status]}`}>
-                                  {followUpLabel[status]}
-                                </span>
-                              </td>
-                              <td className="px-5 py-4 text-center">
-                                <div className="flex items-center justify-center gap-1.5">
-                                  {status !== "resolved" ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => updateFollowUp.mutate({ id: fu._id, waitingOn: fu.waitingOn === "client" ? "partner" : "client" })}
-                                      className="rounded-lg bg-blue-100 px-3 py-1.5 text-[10px] font-pmedium uppercase tracking-wider text-blue-700 hover:bg-blue-200"
-                                    >
-                                      Follow Up
-                                    </button>
-                                  ) : null}
-                                  <button
-                                    type="button"
-                                    onClick={() => updateFollowUp.mutate({ id: fu._id, status: status === "resolved" ? "open" : "resolved" })}
-                                    title={status === "resolved" ? "Reopen" : "Resolve"}
-                                    className={`rounded-lg p-1.5 ${status === "resolved" ? "bg-slate-100 text-slate-500 hover:bg-slate-200" : "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"}`}
-                                  >
-                                    <CheckCircle2 size={15} strokeWidth={2.5} />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <DataTable
+                rows={visibleFollowUps}
+                rowKey={(item) => item._id || item.sourceKey}
+                minWidth={1040}
+                searchValue={followUpSearch}
+                onSearchChange={setFollowUpSearch}
+                searchPlaceholder="Search case, client, partner or reason..."
+                filters={
+                  <select value={followUpStatusFilter} onChange={(event) => setFollowUpStatusFilter(event.target.value)} className={tableFilterClass} aria-label="Filter follow-ups by status">
+                    <option value="active">Active follow-ups</option>
+                    <option value="all">All follow-ups</option>
+                    <option value="overdue">Overdue</option>
+                    <option value="due_today">Due today</option>
+                    <option value="open">Upcoming</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                }
+                emptyText={followUpSearch || followUpStatusFilter !== "active" ? "No follow-ups match these filters." : "No client or partner responses need attention."}
+                emptyIcon={Clock}
+                columns={[
+                  {
+                    key: "case",
+                    header: "Case / Client",
+                    minWidth: 210,
+                    render: (item) => <div><p className="font-pmedium text-[#1E3D73]">{item.leadRefCode || "--"}</p><p className="mt-0.5 text-[10px] text-slate-400">{item.clientName || "--"}</p></div>,
+                  },
+                  {
+                    key: "partner",
+                    header: "Partner",
+                    minWidth: 180,
+                    render: (item) => <div><p className="text-slate-800">{item.partnerId?.fullName || "--"}</p><p className="mt-0.5 text-[10px] text-slate-400">{serviceLabel(item.service)}</p></div>,
+                  },
+                  {
+                    key: "waitingOn",
+                    header: "Waiting On",
+                    render: (item) => <span className={`inline-flex rounded-full border px-2.5 py-1 text-[9px] font-pmedium uppercase tracking-wider ${item.waitingOn === "partner" ? "border-blue-200 bg-blue-50 text-blue-700" : "border-indigo-200 bg-indigo-50 text-indigo-700"}`}>{item.waitingOn}</span>,
+                  },
+                  { key: "due", header: "Response Due", render: (item) => formatDateLabel(item.dueAt) },
+                  { key: "reason", header: "Reason", minWidth: 280, nowrap: false, render: (item) => <p className="max-w-[340px] leading-5 text-slate-600">{item.reason || "Response pending."}</p> },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (item) => {
+                      const status = followUpStatusOf(item);
+                      return <span className={`rounded-full border px-3 py-1 text-[9px] font-pmedium uppercase tracking-wider ${followUpTone[status]}`}>{followUpLabel[status]}</span>;
+                    },
+                  },
+                ]}
+                actions={(item) => item.leadRefCode ? <button type="button" onClick={() => setViewingCase({ caseRef: item.leadRefCode })} className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100" title="Open linked case"><Eye size={15} /></button> : null}
+              />
             </>
           ) : (
             <>
-              <div className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-3">
-                <StatTile label="Pending Payout" value={`$${commissionTotals.pending.toFixed(2)}`} icon={Clock} tone="amber" />
-                <StatTile label="Paid Out" value={`$${commissionTotals.paid.toFixed(2)}`} icon={DollarSign} tone="emerald" />
-                <StatTile label="Total Entries" value={commissions.length} icon={Target} tone="slate" />
+              <div className="grid shrink-0 grid-cols-2 gap-3 xl:grid-cols-4">
+                <StatTile label="Client Payments" value={formatCurrencyTotals(commissions, "receivedAmount")} icon={ReceiptText} tone="blue" />
+                <StatTile label="WONO Revenue" value={formatCurrencyTotals(commissions, "platformFeeAmount")} icon={DollarSign} tone="indigo" />
+                <StatTile label="Awaiting Payout" value={formatCurrencyTotals(pendingCommissions, "partnerPayoutAmount")} icon={Clock} tone="amber" />
+                <StatTile label="Paid to Partners" value={formatCurrencyTotals(paidCommissions, "partnerPayoutAmount")} icon={WalletCards} tone="emerald" />
               </div>
-
-              <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm backdrop-blur-md">
-                <div className="flex items-center justify-end border-b border-slate-100/60 bg-slate-50/50 p-3 sm:p-4">
-                  <button
-                    type="button"
-                    onClick={() => setShowCommissionModal(true)}
-                    disabled={!partners.length}
-                    className="flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-[11px] font-pmedium text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <Plus size={14} /> New Commission
-                  </button>
-                </div>
-                <div className="flex-1 overflow-x-auto">
-                  <table className="w-full min-w-[820px] text-left">
-                    <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                      <tr>
-                        <th className="px-5 py-4">Partner</th>
-                        <th className="px-5 py-4">Lead / Ref</th>
-                        <th className="px-5 py-4">Amount</th>
-                        <th className="px-5 py-4">Due Date</th>
-                        <th className="px-5 py-4 text-center">Status</th>
-                        <th className="px-5 py-4 text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {commissions.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">No commission entries yet.</td>
-                        </tr>
-                      ) : (
-                        commissions.map((c) => (
-                          <tr key={c._id} className="hover:bg-slate-50/50">
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-900">{c.partnerId?.fullName || "--"}</td>
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-600">{c.leadRefCode || "--"}</td>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{c.currency} {Number(c.amount).toFixed(2)}</td>
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">{formatDateLabel(c.dueDate)}</td>
-                            <td className="px-5 py-4 text-center">
-                              <span className={`rounded-full border px-3 py-1 text-[10px] font-pmedium uppercase tracking-wider ${commissionTone[c.status]}`}>
-                                {c.status}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4 text-center">
-                              <button
-                                type="button"
-                                onClick={() => updateCommission.mutate({ id: c._id, status: c.status === "paid" ? "pending" : "paid" })}
-                                className={`rounded-lg px-3 py-1.5 text-[10px] font-pmedium uppercase tracking-wider ${
-                                  c.status === "paid" ? "bg-slate-100 text-slate-600 hover:bg-slate-200" : "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
-                                }`}
-                              >
-                                {c.status === "paid" ? "Mark Pending" : "Mark Paid"}
-                              </button>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <DataTable
+                rows={visibleCommissions}
+                rowKey={(item) => item._id || item.sourceKey}
+                minWidth={1380}
+                searchValue={commissionSearch}
+                onSearchChange={setCommissionSearch}
+                searchPlaceholder="Search case, client, partner or invoice..."
+                filters={
+                  <>
+                    <select value={payoutMonthFilter} onChange={(event) => setPayoutMonthFilter(event.target.value)} className={tableFilterClass} aria-label="Filter commissions by payout month">
+                      <option value="all">All payout months</option>
+                      {payoutMonths.map((month) => <option key={month} value={month}>{formatPayoutMonth(month)}</option>)}
+                    </select>
+                    <select value={commissionStatusFilter} onChange={(event) => setCommissionStatusFilter(event.target.value)} className={tableFilterClass} aria-label="Filter commissions by payout status">
+                      <option value="all">All payout statuses</option>
+                      <option value="pending">Awaiting payout</option>
+                      <option value="paid">Paid</option>
+                    </select>
+                  </>
+                }
+                emptyText={commissionSearch || commissionStatusFilter !== "all" || payoutMonthFilter !== "all" ? "No commission records match these filters." : "Paid client cases will appear here automatically."}
+                emptyIcon={ReceiptText}
+                columns={[
+                  {
+                    key: "case",
+                    header: "Case / Client",
+                    minWidth: 190,
+                    render: (item) => <div><p className="font-pmedium text-[#1E3D73]">{item.leadRefCode || "--"}</p><p className="mt-0.5 text-[10px] text-slate-400">{item.clientName || "Client payment"}</p></div>,
+                  },
+                  {
+                    key: "partner",
+                    header: "Partner",
+                    minWidth: 190,
+                    render: (item) => <div><p className="text-slate-800">{item.partnerCompanyName || item.partnerId?.fullName || "--"}</p><p className="mt-0.5 text-[10px] text-slate-400">{item.partnerId?.email || serviceLabel(item.service)}</p></div>,
+                  },
+                  { key: "received", header: "Client Paid", render: (item) => <span className="font-pmedium text-slate-900">{formatCurrency(item.receivedAmount || 0, item.currency)}</span> },
+                  { key: "fee", header: "WONO Revenue", render: (item) => <span className="font-pmedium text-indigo-700">{formatCurrency(item.platformFeeAmount || 0, item.currency)}</span> },
+                  { key: "payout", header: "Partner Payout", render: (item) => <span className="font-pmedium text-emerald-700">{formatCurrency(item.partnerPayoutAmount ?? item.amount, item.currency)}</span> },
+                  {
+                    key: "month",
+                    header: "Payout Month",
+                    minWidth: 140,
+                    render: (item) => <div><p className="text-slate-700">{formatPayoutMonth(item.payoutMonth)}</p><p className="mt-0.5 text-[10px] text-slate-400">Due {formatDateLabel(item.dueDate)}</p></div>,
+                  },
+                  {
+                    key: "invoice",
+                    header: "Invoice",
+                    minWidth: 150,
+                    render: (item) => item.invoiceUrl || item.invoicePdfUrl ? (
+                      <div>
+                        <a href={item.invoiceUrl || item.invoicePdfUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[10px] font-pmedium text-blue-700 hover:bg-blue-100" onClick={(event) => event.stopPropagation()}>
+                          <ExternalLink size={12} /> View invoice
+                        </a>
+                        {item.stripeInvoiceId ? <p className="mt-1 max-w-[145px] truncate text-[9px] text-slate-400" title={item.stripeInvoiceId}>{item.stripeInvoiceId}</p> : null}
+                      </div>
+                    ) : <span className="text-[10px] text-slate-400">Not available</span>,
+                  },
+                  {
+                    key: "status",
+                    header: "Payout Status",
+                    render: (item) => <div><span className={`rounded-full border px-3 py-1 text-[9px] font-pmedium uppercase tracking-wider ${commissionTone[item.status]}`}>{item.status === "paid" ? "Paid" : "Awaiting payout"}</span>{item.paidAt ? <p className="mt-1 text-[9px] text-slate-400">{formatDateLabel(item.paidAt)}</p> : null}</div>,
+                  },
+                ]}
+                actions={(item) => (
+                  <div className="flex items-center justify-center gap-1.5">
+                    <button type="button" onClick={() => setViewingCase({ caseRef: item.leadRefCode })} className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100" title="Open linked case"><Eye size={15} /></button>
+                    <button
+                      type="button"
+                      disabled={updateCommission.isPending}
+                      onClick={() => updateCommission.mutate({ id: item._id, status: item.status === "paid" ? "pending" : "paid" })}
+                      className={`rounded-lg px-3 py-1.5 text-[9px] font-pmedium uppercase tracking-wider disabled:opacity-50 ${item.status === "paid" ? "bg-slate-100 text-slate-600 hover:bg-slate-200" : "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"}`}
+                    >
+                      {item.status === "paid" ? "Reopen" : "Mark paid"}
+                    </button>
+                  </div>
+                )}
+              />
             </>
           )}
         </div>
@@ -1142,28 +1101,7 @@ const ValueAddsPartnersNew = () => {
         />
       ) : null}
       {viewingCase ? (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0F172A]/40 p-3 backdrop-blur-sm" onClick={() => setViewingCase(null)}>
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[2rem] bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
-            <div className="flex items-start justify-between border-b border-slate-100 bg-blue-50/30 p-5"><div><p className="text-[10px] font-pmedium uppercase tracking-widest text-blue-600">Partner Client Case</p><h2 className="mt-1 text-lg font-pmedium text-slate-900">{viewingCase.caseRef}</h2></div><button type="button" onClick={() => setViewingCase(null)} className="rounded-xl bg-white p-2 text-slate-500 shadow-sm"><X size={16} /></button></div>
-            <div className="space-y-5 p-5"><div className="grid grid-cols-1 gap-4 rounded-2xl bg-slate-50 p-4 sm:grid-cols-2"><DetailField label="Client" value={viewingCase.clientSnapshot?.fullName} /><DetailField label="Email" value={viewingCase.clientSnapshot?.email} /><DetailField label="Nationality" value={viewingCase.clientSnapshot?.nationality} /><DetailField label="Contact" value={[viewingCase.clientSnapshot?.contactCode, viewingCase.clientSnapshot?.contactNumber].filter(Boolean).join(" ")} /></div><div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 p-4 sm:grid-cols-2"><DetailField label="Service" value={serviceLabel(viewingCase.service)} /><DetailField label="Visa Type" value={viewingCase.requestDetails?.visaType} /><DetailField label="Destination" value={[viewingCase.requestDetails?.destinationCountry, viewingCase.requestDetails?.destinationState].filter(Boolean).join(" · ")} /><DetailField label="Partner" value={viewingCase.partnerSnapshot?.companyName || viewingCase.selectedPartnerId?.fullName || "Not selected"} /><DetailField label="Waiting On" value={viewingCase.waitingOn} /><DetailField label="Status" value={caseLabel(viewingCase.status)} /></div>{viewingCase.requestDetails?.comments ? <div className="rounded-2xl border border-slate-100 p-4"><DetailField label="Client Note" value={viewingCase.requestDetails.comments} /></div> : null}</div>
-          </div>
-        </div>
-      ) : null}
-      {showFollowUpModal ? (
-        <FollowUpModal
-          partners={partners}
-          onClose={() => setShowFollowUpModal(false)}
-          onCreate={(body) => createFollowUp.mutate(body)}
-          isSubmitting={createFollowUp.isPending}
-        />
-      ) : null}
-      {showCommissionModal ? (
-        <CommissionModal
-          partners={partners}
-          onClose={() => setShowCommissionModal(false)}
-          onCreate={(body) => createCommission.mutate(body)}
-          isSubmitting={createCommission.isPending}
-        />
+        <PartnerCaseTrackingPanel caseRef={viewingCase.caseRef} onClose={() => setViewingCase(null)} />
       ) : null}
     </div>
   );

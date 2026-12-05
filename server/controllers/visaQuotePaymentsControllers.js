@@ -89,17 +89,6 @@ const handleVisaQuotePaymentWebhookEvent = async (session) => {
     (await VisaQuotePaymentLink.findOne({ stripePaymentLinkId: session.payment_link }));
   if (!link || link.partnersPanelSyncedAt) return;
 
-  try {
-    await partnerAdminClient.post(`/cases/integrations/nomads/${link.caseRef}/payment-confirmed`, {
-      stripePaymentLinkId: link.stripePaymentLinkId,
-      amount: link.amount,
-      currency: link.currency,
-    });
-  } catch (error) {
-    console.error("Partners Panel payment-confirmed sync failed, will retry on next webhook redelivery:", error.message);
-    return; // partnersPanelSyncedAt stays null so a Stripe retry tries again
-  }
-
   let invoicePdfUrl = null;
   let hostedInvoiceUrl = null;
   let stripeInvoiceId = null;
@@ -112,6 +101,20 @@ const handleVisaQuotePaymentWebhookEvent = async (session) => {
     } catch (error) {
       console.error("Failed to retrieve Stripe invoice for visa quote payment:", error.message);
     }
+  }
+
+  try {
+    await partnerAdminClient.post(`/cases/integrations/nomads/${link.caseRef}/payment-confirmed`, {
+      stripePaymentLinkId: link.stripePaymentLinkId,
+      stripeInvoiceId,
+      invoiceUrl: hostedInvoiceUrl || invoicePdfUrl,
+      invoicePdfUrl,
+      amount: link.amount,
+      currency: link.currency,
+    });
+  } catch (error) {
+    console.error("Partners Panel payment-confirmed sync failed, will retry on next webhook redelivery:", error.message);
+    return; // partnersPanelSyncedAt stays null so a Stripe retry tries again
   }
 
   const claimed = await VisaQuotePaymentLink.findOneAndUpdate(
@@ -128,7 +131,7 @@ const handleVisaQuotePaymentWebhookEvent = async (session) => {
   await sendMail({
     to: claimed.clientEmail,
     subject: `Payment received — Visa Support case ${claimed.caseRef}`,
-    html: `<p>Hi ${claimed.clientName || "there"},</p><p>We've received your payment of ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. Your partner has been notified and will begin processing your application.</p>${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View your receipt</a></p>` : ""}`,
+    html: `<p>Hi ${claimed.clientName || "there"},</p><p>We've received your payment of ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. Complete the traveller application details in WONO so your partner can review them and confirm the required documents.</p>${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View your receipt</a></p>` : ""}`,
     attachments: invoiceAttachment,
   }).catch((error) => console.error("Failed to send visa quote payment confirmation email:", error.message));
 
@@ -143,7 +146,7 @@ const handleVisaQuotePaymentWebhookEvent = async (session) => {
     await sendMail({
       to: claimed.partnerEmail,
       subject: `Payment received — Visa Support case ${claimed.caseRef}`,
-      html: `<p>Hi,</p><p>${claimed.clientName || "Your client"} has paid ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. You can begin processing their application.</p>${payoutLine}${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View the receipt</a></p>` : ""}`,
+      html: `<p>Hi,</p><p>${claimed.clientName || "Your client"} has paid ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. The client is now completing the traveller application details; we'll notify you when a form is ready for review.</p>${payoutLine}${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View the receipt</a></p>` : ""}`,
       attachments: invoiceAttachment,
     }).catch((error) => console.error("Failed to send partner payment confirmation email:", error.message));
   }

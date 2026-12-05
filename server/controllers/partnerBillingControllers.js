@@ -11,6 +11,36 @@ const partnerAdminClient = axios.create({
   timeout: 15000,
 });
 
+const getPartnerSubscriptionDetails = async (subscriptionId) => {
+  const subscription = await stripe.subscriptions.retrieve(String(subscriptionId), {
+    expand: ["latest_invoice"],
+  });
+  const subscriptionItem = subscription.items?.data?.[0];
+  const currentPeriodStart = subscription.current_period_start || subscriptionItem?.current_period_start;
+  const currentPeriodEnd = subscription.current_period_end || subscriptionItem?.current_period_end;
+  const details = {
+    periodStart: currentPeriodStart ? new Date(currentPeriodStart * 1000).toISOString() : null,
+    periodEnd: currentPeriodEnd ? new Date(currentPeriodEnd * 1000).toISOString() : null,
+    stripeInvoiceId: "",
+    hostedInvoiceUrl: "",
+    invoicePdfUrl: "",
+  };
+
+  const invoice = subscription.latest_invoice;
+  const resolvedInvoice = invoice && typeof invoice === "object"
+    ? invoice
+    : invoice
+      ? await stripe.invoices.retrieve(String(invoice))
+      : null;
+
+  if (resolvedInvoice) {
+    details.stripeInvoiceId = String(resolvedInvoice.id || "");
+    details.hostedInvoiceUrl = String(resolvedInvoice.hosted_invoice_url || "");
+    details.invoicePdfUrl = String(resolvedInvoice.invoice_pdf || "");
+  }
+  return details;
+};
+
 const validRedirectUrl = (value) => {
   try {
     const original = String(value || "").trim();
@@ -136,6 +166,22 @@ const handlePartnerPlanCheckoutCompleted = async (session) => {
     return;
   }
 
+  let billingDetails = {
+    periodStart: null,
+    periodEnd: null,
+    stripeInvoiceId: "",
+    hostedInvoiceUrl: "",
+    invoicePdfUrl: "",
+  };
+
+  if (session.subscription) {
+    try {
+      billingDetails = await getPartnerSubscriptionDetails(session.subscription);
+    } catch (error) {
+      console.error("Could not load partner subscription period or invoice:", error.message);
+    }
+  }
+
   const payload = {
     partnerId: session.metadata.partnerId,
     plan: session.metadata.plan,
@@ -145,6 +191,7 @@ const handlePartnerPlanCheckoutCompleted = async (session) => {
     stripeSubscriptionId: String(session.subscription || ""),
     amount: Number(session.amount_total || 0) / 100,
     currency: String(session.currency || "USD").toUpperCase(),
+    ...billingDetails,
   };
 
   await partnerAdminClient.post("/plan-payments/confirm", payload);
@@ -154,6 +201,33 @@ const handlePartnerPlanCheckoutCompleted = async (session) => {
     await stripe.subscriptions.cancel(previousSubscriptionId).catch((error) => {
       console.error("Could not cancel previous partner subscription:", error.message);
     });
+  }
+};
+
+const listPartnerPlanPayments = async (req, res, next) => {
+  try {
+    const response = await partnerAdminClient.get("/plan-payments", { params: req.query });
+    const payments = Array.isArray(response.data?.data) ? response.data.data : [];
+    const data = await Promise.all(
+      payments.map(async (payment) => {
+        const needsStripeDetails = payment.status === "paid"
+          && payment.stripeSubscriptionId
+          && (!payment.periodEnd || (!payment.hostedInvoiceUrl && !payment.invoicePdfUrl));
+        if (!needsStripeDetails) return payment;
+        try {
+          return {
+            ...payment,
+            ...(await getPartnerSubscriptionDetails(payment.stripeSubscriptionId)),
+          };
+        } catch (error) {
+          console.error("Could not enrich partner plan payment:", error.message);
+          return payment;
+        }
+      }),
+    );
+    return res.status(200).json({ ...response.data, data });
+  } catch (error) {
+    return next(error);
   }
 };
 
@@ -169,6 +243,7 @@ const handlePartnerPlanSubscriptionDeleted = async (subscription) => {
 
 module.exports = {
   createPartnerPlanCheckout,
+  listPartnerPlanPayments,
   handlePartnerPlanCheckoutCompleted,
   handlePartnerPlanSubscriptionDeleted,
 };
