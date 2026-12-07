@@ -14,6 +14,19 @@ const NOMADS_FRONTEND_BASE_URL = String(
   process.env.NOMADS_FRONTEND_BASE_URL || "https://www.wono.co",
 ).replace(/\/+$/, "");
 
+const resolveNomadsReturnBaseUrl = (value) => {
+  try {
+    const configuredOrigin = new URL(NOMADS_FRONTEND_BASE_URL).origin;
+    const requestedOrigin = new URL(String(value || configuredOrigin)).origin;
+    const isConfiguredOrigin = requestedOrigin === configuredOrigin;
+    const isLocalDevelopment = process.env.NODE_ENV !== "production"
+      && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(requestedOrigin);
+    return isConfiguredOrigin || isLocalDevelopment ? requestedOrigin : configuredOrigin;
+  } catch {
+    return NOMADS_FRONTEND_BASE_URL;
+  }
+};
+
 // POST /api/internal/visa-quote-payments/:caseRef/create-link
 // Called by Partners Panel (server-to-server) once a client has accepted a
 // Visa Support quote. Master Panel owns Stripe, so the Payment Link — and
@@ -21,7 +34,7 @@ const NOMADS_FRONTEND_BASE_URL = String(
 const createVisaQuotePaymentLinkInternal = async (req, res) => {
   try {
     const { caseRef } = req.params;
-    const { nomadUserId, clientName, clientEmail, partnerCompanyName, partnerEmail, quoteVersion, amount, currency, platformFeePercent, partnerPayoutAmount } = req.body || {};
+    const { nomadUserId, clientName, clientEmail, partnerCompanyName, partnerEmail, quoteVersion, amount, currency, platformFeePercent, partnerPayoutAmount, returnBaseUrl } = req.body || {};
     const normalizedAmount = Number(amount);
     const normalizedCurrency = String(currency || "USD").trim().toLowerCase();
     if (!nomadUserId || !clientEmail) {
@@ -31,6 +44,7 @@ const createVisaQuotePaymentLinkInternal = async (req, res) => {
       return res.status(400).json({ message: "A valid quote amount is required." });
     }
 
+    const paymentReturnBaseUrl = resolveNomadsReturnBaseUrl(returnBaseUrl);
     const paymentLink = await stripe.paymentLinks.create({
       line_items: [
         {
@@ -47,7 +61,7 @@ const createVisaQuotePaymentLinkInternal = async (req, res) => {
       invoice_creation: { enabled: true },
       after_completion: {
         type: "redirect",
-        redirect: { url: `${NOMADS_FRONTEND_BASE_URL}/visa-support/case/${caseRef}?payment=result` },
+        redirect: { url: `${paymentReturnBaseUrl}/visa-support/payment-success/${caseRef}` },
       },
     });
 
@@ -131,7 +145,7 @@ const handleVisaQuotePaymentWebhookEvent = async (session) => {
   await sendMail({
     to: claimed.clientEmail,
     subject: `Payment received — Visa Support case ${claimed.caseRef}`,
-    html: `<p>Hi ${claimed.clientName || "there"},</p><p>We've received your payment of ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. Complete the traveller application details in WONO so your partner can review them and confirm the required documents.</p>${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View your receipt</a></p>` : ""}`,
+    html: `<p>Hi ${claimed.clientName || "there"},</p><p>We've received your payment of ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. Complete the traveller application details in WONO so your partner can review them and confirm the required documents.</p>${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View payment invoice</a></p>` : ""}`,
     attachments: invoiceAttachment,
   }).catch((error) => console.error("Failed to send visa quote payment confirmation email:", error.message));
 
@@ -146,7 +160,7 @@ const handleVisaQuotePaymentWebhookEvent = async (session) => {
     await sendMail({
       to: claimed.partnerEmail,
       subject: `Payment received — Visa Support case ${claimed.caseRef}`,
-      html: `<p>Hi,</p><p>${claimed.clientName || "Your client"} has paid ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. The client is now completing the traveller application details; we'll notify you when a form is ready for review.</p>${payoutLine}${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View the receipt</a></p>` : ""}`,
+      html: `<p>Hi,</p><p>${claimed.clientName || "Your client"} has paid ${claimed.currency.toUpperCase()} ${claimed.amount.toLocaleString()} for Visa Support case <strong>${claimed.caseRef}</strong>. The client is now completing the traveller application details; we'll notify you when a form is ready for review.</p>${payoutLine}${hostedInvoiceUrl ? `<p><a href="${hostedInvoiceUrl}">View payment invoice</a></p>` : ""}`,
       attachments: invoiceAttachment,
     }).catch((error) => console.error("Failed to send partner payment confirmation email:", error.message));
   }

@@ -1064,7 +1064,7 @@ const ValueAddsPartnersNew = () => {
                         <a href={item.invoiceUrl || item.invoicePdfUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[10px] font-pmedium text-blue-700 hover:bg-blue-100" onClick={(event) => event.stopPropagation()}>
                           <ExternalLink size={12} /> View invoice
                         </a>
-                        {item.stripeInvoiceId ? <p className="mt-1 max-w-[145px] truncate text-[9px] text-slate-400" title={item.stripeInvoiceId}>{item.stripeInvoiceId}</p> : null}
+                        {/* {item.stripeInvoiceId ? <p className="mt-1 max-w-[145px] truncate text-[9px] text-slate-400" title={item.stripeInvoiceId}>{item.stripeInvoiceId}</p> : null} */}
                       </div>
                     ) : <span className="text-[10px] text-slate-400">Not available</span>,
                   },
