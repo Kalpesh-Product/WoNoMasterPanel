@@ -10,6 +10,7 @@ import {
   Eye,
   ExternalLink,
   FileText,
+  Landmark,
   LayoutGrid,
   Mail,
   Phone,
@@ -426,6 +427,25 @@ const PartnerViewModal = ({ partner, requests = [], onClose }) => {
             )}
           </DetailSection>
 
+          <DetailSection icon={Landmark} title="Payout Bank Details">
+            {partner.bankDetails?.submittedAt ? (
+              <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
+                <DetailField label="Account Holder Name" value={partner.bankDetails.accountHolderName} />
+                <DetailField label="Bank Name" value={partner.bankDetails.bankName} />
+                <DetailField label="Account Number" value={partner.bankDetails.accountNumber} />
+                <DetailField label="Branch Name" value={partner.bankDetails.branchName} />
+                <DetailField label="IFSC Code" value={partner.bankDetails.ifscCode} />
+                <DetailField label="SWIFT Code" value={partner.bankDetails.swiftCode} />
+                <DetailField label="Bank Country" value={partner.bankDetails.bankCountry} />
+                <DetailField label="Payout Currency" value={partner.bankDetails.currency} />
+                <DetailField label="UPI ID" value={partner.bankDetails.upiId} />
+                <DetailField label="Last Updated" value={formatDateLabel(partner.bankDetails.updatedAt)} />
+              </div>
+            ) : (
+              <EmptyDetail>This partner has not submitted payout bank details yet.</EmptyDetail>
+            )}
+          </DetailSection>
+
           {signedDocument || businessDocuments.length ? (
             <DetailSection icon={FileText} title="Agreement">
               <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
@@ -449,6 +469,125 @@ const PartnerViewModal = ({ partner, requests = [], onClose }) => {
             type="button"
             onClick={onClose}
             className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-[12px] font-pmedium text-slate-600 shadow-sm transition-colors hover:bg-slate-100"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const commissionStatusLabel = { pending: "Awaiting payout", paid: "Paid" };
+
+// Shows the commission record's own figures (received, WONO fee, payout,
+// invoice, status) and the partner's payout bank details — not the linked
+// case's application progress, which has its own "Open linked case" button.
+const CommissionViewModal = ({ commission, onClose, onOpenCase }) => {
+  const partner = commission.partnerId || {};
+  const bankDetails = partner.bankDetails;
+
+  return (
+    <div
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-[#0F172A]/40 p-3 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 bg-blue-50/30 p-5 sm:p-6">
+          <div className="min-w-0">
+            <h2 className="truncate text-base font-pmedium tracking-tight text-slate-800 lg:text-lg">
+              {commission.leadRefCode || "Commission"}
+            </h2>
+            <p className="mt-0.5 text-[11px] font-pmedium text-slate-500">
+              {commission.clientName || "Client payment"} · {serviceLabel(commission.service)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-700"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="space-y-5 overflow-y-auto bg-white p-5 sm:p-6">
+          <DetailSection icon={ReceiptText} title="Commission Details">
+            <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
+              <DetailField label="Client Paid" value={formatCurrency(commission.receivedAmount || 0, commission.currency)} />
+              <DetailField label="WONO Revenue" value={formatCurrency(commission.platformFeeAmount || 0, commission.currency)} />
+              <DetailField label="Partner Payout" value={formatCurrency(commission.partnerPayoutAmount ?? commission.amount, commission.currency)} />
+              <DetailField label="Payout Month" value={formatPayoutMonth(commission.payoutMonth)} />
+              <DetailField label="Due Date" value={formatDateLabel(commission.dueDate)} />
+              <DetailField
+                label="Payout Status"
+                value={
+                  <span className={`rounded-full border px-3 py-1 text-[9px] font-pmedium uppercase tracking-wider ${commissionTone[commission.status]}`}>
+                    {commissionStatusLabel[commission.status] || commission.status}
+                  </span>
+                }
+              />
+              {commission.paidAt ? <DetailField label="Paid At" value={formatDateLabel(commission.paidAt)} /> : null}
+              {commission.note ? <DetailField label="Note" value={commission.note} /> : null}
+            </div>
+          </DetailSection>
+
+          <DetailSection icon={Users} title="Partner">
+            <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
+              <DetailField label="Company" value={commission.partnerCompanyName} />
+              <DetailField label="Name" value={partner.fullName} />
+              <DetailField label="Email" value={partner.email} />
+              <DetailField label="Phone" value={[partner.contactCode, partner.contactNumber].filter(Boolean).join(" ")} />
+            </div>
+          </DetailSection>
+
+          <DetailSection icon={Landmark} title="Payout Bank Details">
+            {bankDetails?.submittedAt ? (
+              <div className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 sm:grid-cols-2">
+                <DetailField label="Account Holder Name" value={bankDetails.accountHolderName} />
+                <DetailField label="Bank Name" value={bankDetails.bankName} />
+                <DetailField label="Account Number" value={bankDetails.accountNumber} />
+                <DetailField label="Branch Name" value={bankDetails.branchName} />
+                <DetailField label="IFSC Code" value={bankDetails.ifscCode} />
+                <DetailField label="SWIFT Code" value={bankDetails.swiftCode} />
+                <DetailField label="Bank Country" value={bankDetails.bankCountry} />
+                <DetailField label="Payout Currency" value={bankDetails.currency} />
+                <DetailField label="UPI ID" value={bankDetails.upiId} />
+              </div>
+            ) : (
+              <EmptyDetail>This partner has not submitted payout bank details yet.</EmptyDetail>
+            )}
+          </DetailSection>
+
+          {(commission.invoiceUrl || commission.invoicePdfUrl) ? (
+            <a
+              href={commission.invoiceUrl || commission.invoicePdfUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-2 text-[11px] font-pmedium text-blue-700 hover:bg-blue-100"
+            >
+              <ExternalLink size={13} /> View invoice
+            </a>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 gap-2 border-t border-slate-100 bg-slate-50 p-4 sm:p-5">
+          {commission.leadRefCode ? (
+            <button
+              type="button"
+              onClick={() => onOpenCase(commission)}
+              className="flex-1 rounded-xl border border-slate-200 bg-white py-2.5 text-[12px] font-pmedium text-slate-600 shadow-sm transition-colors hover:bg-slate-100"
+            >
+              Open Linked Case
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-xl bg-[#2563EB] py-2.5 text-[12px] font-pmedium text-white shadow-sm transition-colors hover:bg-[#1E3D73]"
           >
             Close
           </button>
@@ -595,6 +734,7 @@ const ValueAddsPartnersNew = () => {
   const [planFilter, setPlanFilter] = useState("all");
   const [viewingPartner, setViewingPartner] = useState(null);
   const [viewingCase, setViewingCase] = useState(null);
+  const [viewingCommission, setViewingCommission] = useState(null);
   const [caseSearch, setCaseSearch] = useState("");
   const [caseStatusFilter, setCaseStatusFilter] = useState("all");
   const [followUpSearch, setFollowUpSearch] = useState("");
@@ -1076,7 +1216,7 @@ const ValueAddsPartnersNew = () => {
                 ]}
                 actions={(item) => (
                   <div className="flex items-center justify-center gap-1.5">
-                    <button type="button" onClick={() => setViewingCase({ caseRef: item.leadRefCode })} className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100" title="Open linked case"><Eye size={15} /></button>
+                    <button type="button" onClick={() => setViewingCommission(item)} className="rounded-lg bg-blue-50 p-2 text-blue-600 hover:bg-blue-100" title="View commission details"><Eye size={15} /></button>
                     <button
                       type="button"
                       disabled={updateCommission.isPending}
@@ -1102,6 +1242,16 @@ const ValueAddsPartnersNew = () => {
       ) : null}
       {viewingCase ? (
         <PartnerCaseTrackingPanel caseRef={viewingCase.caseRef} onClose={() => setViewingCase(null)} />
+      ) : null}
+      {viewingCommission ? (
+        <CommissionViewModal
+          commission={viewingCommission}
+          onClose={() => setViewingCommission(null)}
+          onOpenCase={(commission) => {
+            setViewingCommission(null);
+            setViewingCase({ caseRef: commission.leadRefCode });
+          }}
+        />
       ) : null}
     </div>
   );
