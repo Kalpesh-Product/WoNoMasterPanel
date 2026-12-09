@@ -17,7 +17,7 @@ const hostInvoiceRequestSchema = new mongoose.Schema(
         leadId: { type: mongoose.Schema.Types.ObjectId },
         bookingId: { type: mongoose.Schema.Types.ObjectId, default: null },
         bookingCode: { type: String, trim: true },
-        bookingType: { type: String, enum: ["MeetingRoom", "CoLiving", "Hostel"] },
+        bookingType: { type: String, enum: ["MeetingRoom", "CoLiving", "Hostel", "Cafe", "DayPass"] },
         resourceName: { type: String, trim: true, default: "" },
         guestName: { type: String, trim: true, default: "" },
         startDate: { type: Date, default: null },
