@@ -98,7 +98,6 @@ const {
   deletePromotionCode,
 } = require("../controllers/planPricingControllers");
 const { getHostInvoices, markHostInvoiceAsPaid } = require("../controllers/hostInvoiceControllers");
-const verifyJwt = require("../middlewares/verifyJwt");
 
 //company
 router.post(
