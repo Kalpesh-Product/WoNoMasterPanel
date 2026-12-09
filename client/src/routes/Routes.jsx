@@ -169,11 +169,15 @@ import DataUploadPagesLayout from "../pages/Dashboard/FrontendDashboard/DataUplo
 import ProductUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ProductUpload";
 import ProductImageUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ProductImageUpload";
 import CompaniesUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/CompaniesUpload";
+import ContributorsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ContributorsUpload";
 import EditNomadListing from "../pages/Dashboard/FrontendDashboard/EditNomadListing";
 import UploadLayout from "../pages/Dashboard/FrontendDashboard/DataUpload/UploadLayout";
 import DestinationAddUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/DestinationAddUpload";
 import DestinationReuploadUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/DestinationReuploadUpload";
+import DestinationRankingUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/DestinationRankingUpload";
 import ListingsDataUpdate from "../pages/Dashboard/FrontendDashboard/DataUpload/ListingsDataUpdate";
+import WorldRankingWeightsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/WorldRankingWeightsUpload";
+import VisaRulesV2Upload from "../pages/Dashboard/FrontendDashboard/DataUpload/VisaRulesV2Upload";
 import ProductsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ProductsUpload";
 import NewsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/NewsUpload";
 import BlogUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/BlogUpload";
@@ -222,6 +226,7 @@ import {
 } from "../pages/Dashboard/ValueAddsPartners/ValueAddsPartnerTabs";
 import CompanyReviews from "../pages/Dashboard/CompanyReviews/CompanyReviews";
 import Contributions from "../pages/Dashboard/Contributions/Contributions";
+import Contributors from "../pages/Dashboard/Contributors/Contributors";
 import DestinationsData from "../pages/Dashboard/FrontendDashboard/DestinationsData";
 import WonoDestinationAnalyticsDashboard from "../pages/Dashboard/FrontendDashboard/WonoDestinationAnalyticsDashboard";
 import WonoDestinationAnalytics from "../pages/Dashboard/FrontendDashboard/WonoDestinationAnalytics";
@@ -251,6 +256,7 @@ import HostSupportTickets from "../pages/Dashboard/FrontendDashboard/HostSupport
 // import CustomerSupport from "../pages/Dashboard/CustomerSupport/CustomerSupport";
 
 import VisaCountries from "../pages/Dashboard/FrontendDashboard/VisaCountries";
+import VisaCountriesV2 from "../pages/Dashboard/FrontendDashboard/VisaCountriesV2";
 
 export const routes = createBrowserRouter([
   {
@@ -419,8 +425,20 @@ export const routes = createBrowserRouter([
                         element: <DestinationReuploadUpload />,
                       },
                       {
+                        path: "destination-ranking-upload",
+                        element: <DestinationRankingUpload />,
+                      },
+                      {
                         path: "listings-data-update",
                         element: <ListingsDataUpdate />,
+                      },
+                      {
+                        path: "world-ranking-weights-upload",
+                        element: <WorldRankingWeightsUpload />,
+                      },
+                      {
+                        path: "visa-rules-v2-upload",
+                        element: <VisaRulesV2Upload />,
                       },
                       {
                         path: "company-upload",
@@ -437,6 +455,10 @@ export const routes = createBrowserRouter([
                       {
                         path: "blogs-upload",
                         element: <BlogUpload />,
+                      },
+                      {
+                        path: "contributors-upload",
+                        element: <ContributorsUpload />,
                       },
                       {
                         path: "events-upload",
@@ -487,6 +509,10 @@ export const routes = createBrowserRouter([
                   {
                     path: "contributions/:contributionTab?",
                     element: <Contributions />,
+                  },
+                  {
+                    path: "contributors/:contributorTab?",
+                    element: <Contributors />,
                   },
                   {
                     path: "nomad-signup-leads",
@@ -682,6 +708,10 @@ export const routes = createBrowserRouter([
                     element: <VisaCountries />,
                   },
                   {
+                    path: "visa-countries-v2",
+                    element: <VisaCountriesV2 />,
+                  },
+                  {
                     path: "master-panel-users",
                     element: <AccessPages />,
                   },
@@ -851,7 +881,13 @@ export const routes = createBrowserRouter([
                         element: <HostCompanies />,
                       },
                       {
-                        path: "edit/:companyId",
+                        // "edit-company/:companyId" (not "edit/:companyId"):
+                        // a literal "edit" segment collided with the
+                        // ":companyId" hub route, so "…/host-companies/edit"
+                        // rendered the module-card hub and module cards then
+                        // linked to "…/host-companies/edit/<module>", which
+                        // matched this form route with companyId=<module>.
+                        path: "edit-company/:companyId",
                         element: <EditCompany />,
                       },
                       {

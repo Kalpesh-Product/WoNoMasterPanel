@@ -20,6 +20,7 @@ const UploadLayout = () => {
     { label: "Upload Single Image", path: "upload-single-image", heading: "Upload Single Image", description: "Upload a single image file." },
     { label: "News Upload", path: "news-upload", heading: "News Upload", description: "Upload and manage news articles." },
     { label: "Blogs Upload", path: "blogs-upload", heading: "Blogs Upload", description: "Upload and manage blog posts." },
+    { label: "Contributors Upload", path: "contributors-upload", heading: "Contributors Upload", description: "Update or add Bloggers / News Writers from a .csv file." },
     { label: "Events Upload", path: "events-upload", heading: "Events Upload", description: "Upload and manage events." },
     { label: "Places Upload", path: "places-upload", heading: "Places Upload", description: "Upload and manage places." },
     { label: "Restaurants Upload", path: "restaurants-upload", heading: "Restaurants Upload", description: "Upload and manage restaurants." },
@@ -28,7 +29,10 @@ const UploadLayout = () => {
     { label: "Restaurant Logo Upload", path: "restaurant-logo-upload", heading: "Restaurant Logo Upload", description: "Upload a logo for a restaurant." },
     { label: "Add Destination Data", path: "destination-add-upload", heading: "Add Destination Data", description: "Upload a new destination's business-listing workbook." },
     { label: "Reupload Destination Data", path: "destination-reupload", heading: "Reupload Destination Data", description: "Replace an already-uploaded destination's listings with a new file." },
+    { label: "Destination Ranking Upload", path: "destination-ranking-upload", heading: "Destination Ranking Upload", description: "Monthly refresh of the global destination ranking's 10 scoring factors." },
     { label: "Listings Data Update", path: "listings-data-update", heading: "Listings Data Update", description: "Refresh ratings, review counts and inactive status for live nomad listings." },
+    { label: "World Ranking Weights Upload", path: "world-ranking-weights-upload", heading: "World Ranking Weights Upload", description: "Preview and apply Algo 2.0 weight changes from a CSV — dry run first, then commit." },
+    { label: "Visa Rules V2 Upload", path: "visa-rules-v2-upload", heading: "Visa Rules V2 Upload", description: "Import visa rules from a Requirement + Duration matrix — dry run first, then confirm." },
   ];
 
   // The bare key is just the on/off gate — which tabs show comes from the

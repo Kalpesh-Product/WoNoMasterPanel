@@ -36,6 +36,7 @@ import {
   LuTag,
   LuLayoutGrid,
   LuUserCheck,
+  LuSquarePen,
 } from "react-icons/lu";
 
 export const MASTER_PANEL_MODULES = [
@@ -120,6 +121,13 @@ export const MASTER_PANEL_MODULES = [
             route: "/dashboard/contributions",
           },
           {
+            id: 42,
+            key: "dashboard.contributors",
+            title: "Contributors",
+            icon: LuSquarePen,
+            route: "/dashboard/contributors",
+          },
+          {
             id: 14,
             key: "dashboard.reviews",
             title: "Reviews",
@@ -180,6 +188,13 @@ export const MASTER_PANEL_MODULES = [
             title: "Visa Countries",
             icon: LuPlane,
             route: "/dashboard/visa-countries",
+          },
+          {
+            id: 40,
+            key: "dashboard.visa-countries-v2",
+            title: "Visa Countries (Algo 2.0)",
+            icon: LuPlane,
+            route: "/dashboard/visa-countries-v2",
           },
           {
             id: 27,

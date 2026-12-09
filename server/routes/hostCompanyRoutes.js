@@ -1,6 +1,8 @@
 const router = require("express").Router();
 const upload = require("../config/multerConfig");
-const { setLogModule } = require("../middlewares/logContext");
+const verifyJwt = require("../middlewares/verifyJwt");
+const { COUNTRY_TO_CONTINENT } = require("../utils/countryContinent");
+const { setLogAction, setLogModule } = require("../middlewares/logContext");
 const { getCompanyOverview } = require("../controllers/companyOverviewController");
 
 // Default module for company management routes; nomad listing routes below
@@ -9,6 +11,7 @@ router.use(setLogModule("Companies"));
 
 const {
   createCompany,
+  createDirectoryCompany,
   getCompany,
   getCompanies,
   getCompanyLocations,
@@ -57,6 +60,7 @@ const {
   getWonoDestinationAnalytics,
   createWonoDestination,
   updateWonoDestination,
+  bulkImportDestinationRanking,
 } = require("../controllers/destinationDataControllers");
 const {
   getDestinationListingSummary,
@@ -105,6 +109,10 @@ router.post(
 );
 // router.patch("/bulk-insert-logos", upload.single("logos"), bulkInsertLogos);
 router.post("/onboard-company", createCompany);
+router.post("/companies", verifyJwt, createDirectoryCompany);
+router.get("/location-continents", verifyJwt, (_req, res) => {
+  res.json(COUNTRY_TO_CONTINENT);
+});
 router.patch("/edit-company", upload.single("logo"), editCompany);
 router.patch("/activate-product", activateProduct);
 router.patch("/set-public-status", setListingPublicStatus);
@@ -146,6 +154,13 @@ router.get("/destinations-data", getDestinationsData);
 router.get("/destination-analytics", getWonoDestinationAnalytics);
 router.post("/destination-analytics", createWonoDestination);
 router.patch("/destination-analytics/:id", updateWonoDestination);
+router.post(
+  "/destination-analytics/bulk-import",
+  uploadSpreadsheets.single("file"),
+  setLogModule("Data Upload"),
+  setLogAction("destination-ranking-upload", "Destination Ranking Upload"),
+  bulkImportDestinationRanking,
+);
 router.get("/destination-listings/summary", getDestinationListingSummary);
 router.get("/destination-listings/uploaded", getUploadedDestinations);
 router.get("/destination-listings", getDestinationListings);

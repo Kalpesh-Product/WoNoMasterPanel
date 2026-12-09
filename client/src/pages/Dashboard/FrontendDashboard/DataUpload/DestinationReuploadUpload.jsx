@@ -4,6 +4,7 @@ import useAxiosPrivate from "../../../../hooks/useAxiosPrivate";
 import { queryClient } from "../../../../main";
 import DestinationListingUploadPanel from "./DestinationListingUploadPanel";
 import DestinationUploadCoverage from "./DestinationUploadCoverage";
+import { AuditRecentUploadHistory } from "./RecentUploadHistory";
 import { TemplateDownloadLink } from "./UploadUI";
 
 const selectCls = "w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-pmedium text-slate-900 outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400";
@@ -65,6 +66,7 @@ const DestinationReuploadUpload = () => {
     queryClient.invalidateQueries({ queryKey: ["wono-destination-listings-uploaded"] });
     queryClient.invalidateQueries({ queryKey: ["wono-destination-listings-summary", destination] });
     queryClient.invalidateQueries({ queryKey: ["wono-destination-listings", destination] });
+    queryClient.invalidateQueries({ queryKey: ["recent-data-uploads", "destination-reupload"] });
   };
 
   return (
@@ -125,8 +127,14 @@ const DestinationReuploadUpload = () => {
       </div>
 
       {destination && (
-        <DestinationListingUploadPanel destination={destination} onUploaded={handleUploaded} />
+        <DestinationListingUploadPanel destination={destination} uploadMode="reupload" onUploaded={handleUploaded} />
       )}
+
+      <AuditRecentUploadHistory
+        action="destination-reupload"
+        title="Recently Reuploaded Destinations"
+        description="Open to view the latest 25 successfully applied destination replacements."
+      />
     </div>
   );
 };

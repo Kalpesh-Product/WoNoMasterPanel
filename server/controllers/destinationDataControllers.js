@@ -1,4 +1,6 @@
 const axios = require("axios");
+const ExcelJS = require("exceljs");
+const { Readable } = require("stream");
 const HostCompany = require("../models/hostCompany/hostCompany");
 const { fetchAllNomadListings } = require("./hostListingControllers");
 const WonoDestinationRanking = require("../models/WonoDestinationRanking");
@@ -6,6 +8,10 @@ const WonoDestinationRanking = require("../models/WonoDestinationRanking");
 const priorityLabels = { P1: "Immediate Priority", P2: "High Priority", P3: "Medium Priority", P4: "Low Priority" };
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
+const LISTINGS_INITIAL_WAIT_MS = 750;
+// Minimum gap between two attempts when a source is down/empty, so client
+// polling cannot hammer an already struggling Nomads backend.
+const REFRESH_RETRY_MS = 30 * 1000;
 // Some Nomads collections are abnormally slow to query right now — `blogs`
 // alone (only ~11MB / 1062 docs) measured over 2 minutes for a plain sorted
 // find, which points to a real problem on the Nomads DB side (missing
@@ -28,8 +34,10 @@ const destinationRefreshPromises = {
   content: null,
   listings: null,
 };
+const destinationRefreshAttempts = { content: 0, listings: 0 };
 const nomadsCompanyListingsCache = { items: null, fetchedAt: 0 };
 let nomadsCompanyListingsRefreshPromise = null;
+let nomadsListingsRefreshAttemptAt = 0;
 const toArray = (payload) => {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.data)) return payload.data;
@@ -169,29 +177,27 @@ const normalizeDestination = (row) =>
     "-",
   );
 
+const requestNomadsRows = async (path, timeout = FETCH_TIMEOUT_MS) => {
+  const response = await axios.get(`${NOMADS_BASE_URL}${path}`, {
+    timeout,
+    headers: process.env.NOMADS_ADMIN_API_KEY
+      ? { "x-admin-api-key": process.env.NOMADS_ADMIN_API_KEY }
+      : {},
+  });
+  return toArray(response.data);
+};
+
 const fetchNomadsRows = async (path) => {
   try {
-    const response = await axios.get(`${NOMADS_BASE_URL}${path}`, {
-      timeout: FETCH_TIMEOUT_MS,
-      headers: process.env.NOMADS_ADMIN_API_KEY
-        ? { "x-admin-api-key": process.env.NOMADS_ADMIN_API_KEY }
-        : {},
-    });
-    return toArray(response.data);
+    return await requestNomadsRows(path);
   } catch (error) {
     console.error(`Failed to fetch destination source ${path}:`, error.message);
     return [];
   }
 };
 
-// `/company/companies` answers in one fast call — that's what keeps this
-// tab loading quickly, same spirit as the pre-aggregated blogs/news
-// endpoints below. It does drop inactive listings and "privatestay" at the
-// DB level, which is why its counts run a bit under Publish Listings'
-// (intentional — see the Public Listings card, which only ever tracked
-// these 5 active listing types). `fetchAllNomadListings` — the full
-// per-company crawl, 30-50s cold — is only a fallback for when that
-// endpoint comes back empty, never the primary path.
+// Listing details still read the full listing records. The summary uses
+// grouped counts when the Nomads server supports them.
 const refreshNomadsCompanyListingsCache = () => {
   if (!nomadsCompanyListingsRefreshPromise) {
     nomadsCompanyListingsRefreshPromise = (async () => {
@@ -204,8 +210,10 @@ const refreshNomadsCompanyListingsCache = () => {
         return previousItems;
       }
 
+      // An empty cold crawl is not a successful refresh — leave the cache
+      // stale so the next poll can try again after the retry cooldown.
       nomadsCompanyListingsCache.items = items;
-      nomadsCompanyListingsCache.fetchedAt = Date.now();
+      nomadsCompanyListingsCache.fetchedAt = items.length ? Date.now() : 0;
       return items;
     })().finally(() => {
       nomadsCompanyListingsRefreshPromise = null;
@@ -215,37 +223,86 @@ const refreshNomadsCompanyListingsCache = () => {
   return nomadsCompanyListingsRefreshPromise;
 };
 
-const fetchNomadsCompanyListings = async () => {
+// Non-blocking variant used by request handlers: a cold cache must never hold
+// the HTTP response hostage while the Nomads backend is slow/unavailable.
+// The caller gets an empty page plus a refresh flag and polls until the
+// background crawl lands in the cache.
+const getNomadsCompanyListingsState = () => {
   const isFresh =
     nomadsCompanyListingsCache.items &&
     Date.now() - nomadsCompanyListingsCache.fetchedAt < CACHE_TTL_MS;
 
-  if (isFresh) return nomadsCompanyListingsCache.items;
+  if (isFresh) {
+    return {
+      items: nomadsCompanyListingsCache.items,
+      isRefreshing: false,
+      isInitialLoading: false,
+    };
+  }
 
-  if (nomadsCompanyListingsCache.items) {
+  if (
+    !nomadsCompanyListingsRefreshPromise &&
+    Date.now() - nomadsListingsRefreshAttemptAt >= REFRESH_RETRY_MS
+  ) {
+    nomadsListingsRefreshAttemptAt = Date.now();
     refreshNomadsCompanyListingsCache().catch((error) => {
       console.error("Background Nomads company listings refresh failed:", error.message);
     });
-    return nomadsCompanyListingsCache.items;
   }
 
-  return refreshNomadsCompanyListingsCache();
+  return {
+    items: nomadsCompanyListingsCache.items || [],
+    isRefreshing: true,
+    isInitialLoading: !nomadsCompanyListingsCache.items,
+  };
+};
+
+const fetchNomadsCompanyListings = async () => {
+  const state = getNomadsCompanyListingsState();
+  if (state.isInitialLoading) {
+    // Used by buildDestinationStats, which runs as a background refresh and
+    // needs to wait for the crawl rather than return an empty snapshot.
+    await nomadsCompanyListingsRefreshPromise;
+    return nomadsCompanyListingsCache.items || [];
+  }
+  return state.items;
+};
+
+const fetchNomadListingCounts = async () => {
+  try {
+    return await requestNomadsRows("/company/destination-listing-counts", 15000);
+  } catch (error) {
+    if (error.response?.status !== 404) throw error;
+
+    // A Master Panel deployment may precede the new Nomads endpoint.
+    return fetchNomadsCompanyListings();
+  }
+};
+
+let destinationSourcesPromise;
+const fetchDestinationSources = () => {
+  if (!destinationSourcesPromise) {
+    // Both summaries use these sources. Share the work while requests overlap.
+    destinationSourcesPromise = Promise.all([
+      HostCompany.find()
+        .select("companyCountry companyState companyCity companyContinent")
+        .lean(),
+      fetchNomadsRows("/blogs/destination-counts"),
+      fetchNomadsRows("/news/destination-counts"),
+      fetchNomadsRows("/events"),
+      fetchNomadsRows("/places"),
+      fetchNomadsRows("/restaurants"),
+    ]).finally(() => {
+      destinationSourcesPromise = null;
+    });
+  }
+  return destinationSourcesPromise;
 };
 
 const buildDestinationStats = async ({ includeListings = false } = {}) => {
-  const [companies, blogs, news, events, places, restaurants, listings] = await Promise.all([
-    HostCompany.find()
-      .select("companyCountry companyState companyCity companyContinent")
-      .lean(),
-    // Pre-aggregated on the Nomads side (destination + count only) — pulling
-    // full blog/news documents just to count them by destination was taking
-    // 50-120s+ over this link; the grouped summary takes well under a second.
-    fetchNomadsRows("/blogs/destination-counts"),
-    fetchNomadsRows("/news/destination-counts"),
-    fetchNomadsRows("/events"),
-    fetchNomadsRows("/places"),
-    fetchNomadsRows("/restaurants"),
-    includeListings ? fetchNomadsCompanyListings() : Promise.resolve([]),
+  const [[companies, blogs, news, events, places, restaurants], listings] = await Promise.all([
+    fetchDestinationSources(),
+    includeListings ? fetchNomadListingCounts() : Promise.resolve([]),
   ]);
 
   const destinationMap = new Map();
@@ -348,8 +405,8 @@ const buildDestinationStats = async ({ includeListings = false } = {}) => {
     if (!countField) return;
     const entry = ensureDestination(listing);
     if (!entry) return;
-    entry[countField] += 1;
-    if (listing.isPublic === true) entry.publicListingCount += 1;
+    entry[countField] += listing.count ?? 1;
+    entry.publicListingCount += listing.publicCount ?? (listing.isPublic === true ? 1 : 0);
   });
 
   return destinationEntries
@@ -386,11 +443,14 @@ const refreshDestinationCache = (scope, options) => {
     destinationRefreshPromises[scope] = buildDestinationStats(options)
       .then((items) => {
         const previousItems = destinationCaches[scope].items;
-        if (scope === "listings" && items.length === 0 && previousItems?.length) {
+        if (items.length === 0 && previousItems?.length) {
           destinationCaches[scope] = { items: previousItems, fetchedAt: Date.now() };
           return previousItems;
         }
-        destinationCaches[scope] = { items, fetchedAt: Date.now() };
+        destinationCaches[scope] = {
+          items,
+          fetchedAt: items.length ? Date.now() : 0,
+        };
         return items;
       })
       .finally(() => {
@@ -400,19 +460,38 @@ const refreshDestinationCache = (scope, options) => {
   return destinationRefreshPromises[scope];
 };
 
-const getCachedDestinationStats = async ({ includeListings = false } = {}) => {
+// Same non-blocking contract as getNomadsCompanyListingsState: serve whatever
+// is cached immediately, refresh in the background, and tell the client to
+// poll while the first crawl is still running. Previously a cold cache made
+// this endpoint wait on multi-minute Nomads queries, so the page looked stuck.
+const getCachedDestinationStats = ({ includeListings = false } = {}) => {
   const scope = includeListings ? "listings" : "content";
   const destinationCache = destinationCaches[scope];
   const isFresh =
     destinationCache.items && Date.now() - destinationCache.fetchedAt < CACHE_TTL_MS;
-  if (isFresh) return destinationCache.items;
-  if (destinationCache.items) {
+  if (isFresh) {
+    return {
+      items: destinationCache.items,
+      isRefreshing: false,
+      isInitialLoading: false,
+    };
+  }
+
+  if (
+    !destinationRefreshPromises[scope] &&
+    Date.now() - destinationRefreshAttempts[scope] >= REFRESH_RETRY_MS
+  ) {
+    destinationRefreshAttempts[scope] = Date.now();
     refreshDestinationCache(scope, { includeListings }).catch((error) => {
       console.error("Background destination refresh failed:", error.message);
     });
-    return destinationCache.items;
   }
-  return refreshDestinationCache(scope, { includeListings });
+
+  return {
+    items: destinationCache.items || [],
+    isRefreshing: true,
+    isInitialLoading: !destinationCache.items,
+  };
 };
 
 const summarize = (items) =>
@@ -462,7 +541,11 @@ const hasListingData = (item) =>
   0;
 
 const getDestinationListingDetails = async (req, res) => {
-  const listings = await fetchNomadsCompanyListings();
+  const {
+    items: listings,
+    isRefreshing,
+    isInitialLoading,
+  } = getNomadsCompanyListingsState();
   const requestedType = req.query.detailType;
   const destinationKey = normalizeKey(req.query.destination);
   const search = normalizeSearchValue(req.query.search);
@@ -511,6 +594,8 @@ const getDestinationListingDetails = async (req, res) => {
     limit,
     total,
     hasMore: page * limit < total,
+    isRefreshing,
+    isInitialLoading,
   });
 };
 
@@ -521,9 +606,20 @@ const getDestinationsData = async (req, res, next) => {
     }
 
     const activeTab = normalizeSearchValue(req.query.tab) === "listings" ? "listings" : "content";
-    const allItems = await getCachedDestinationStats({
-      includeListings: activeTab === "listings",
-    });
+    const includeListings = activeTab === "listings";
+    let snapshot = getCachedDestinationStats({ includeListings });
+    const listingsRefresh = destinationRefreshPromises.listings;
+    if (includeListings && snapshot.isInitialLoading && listingsRefresh) {
+      // A quick refresh can satisfy the first request without a client poll.
+      let timer;
+      await Promise.race([
+        listingsRefresh.catch(() => {}),
+        new Promise((resolve) => { timer = setTimeout(resolve, LISTINGS_INITIAL_WAIT_MS); }),
+      ]);
+      clearTimeout(timer);
+      snapshot = getCachedDestinationStats({ includeListings });
+    }
+    const { items: allItems, isRefreshing, isInitialLoading } = snapshot;
     const contentItems = allItems.filter(hasContentData);
     const scopedItems = activeTab === "listings"
       ? allItems.filter(hasListingData)
@@ -582,6 +678,8 @@ const getDestinationsData = async (req, res, next) => {
       limit,
       total,
       hasMore: page * limit < total,
+      isRefreshing,
+      isInitialLoading,
       counts: {
         destinations: contentItems.length,
         ...summarize(scopedItems),
@@ -792,9 +890,222 @@ const updateWonoDestination = async (req, res, next) => {
   }
 };
 
+// Header labels matching the data team's "Destination Ranking" sheet
+// (Sequence Sheet _ 132 destinations) — same labels shown in the Ranking
+// page's scoring-model guide, so the monthly refresh sheet lines up with the
+// factors the formula actually uses. "Client Opportunity", "WoNo Priority
+// Score", rank and priority are all recomputed from the factors below by
+// recomputeActiveRanking() — the sheet's own copies of those are ignored on
+// import, the same way editing one destination's factors here always does.
+const RANKING_FIELD_LABELS = {
+  country: "Country",
+  continent: "Continent",
+  targetBusinessSupply: "Target Business Supply",
+  tourismAccommodationBase: "Tourism / Accommodation Base",
+  marketScale: "Market Scale",
+  nomadDemandCommunity: "Nomad Demand & Community",
+  remoteWorkInfrastructure: "Remote Work Infrastructure",
+  businessJobsEcosystem: "Business & Jobs Ecosystem",
+  flightConnectivity: "Flight Connectivity",
+  affordability: "Affordability",
+  visaEntryAccessibility: "Visa Entry Accessibility",
+  safetyHealthcare: "Safety / Healthcare",
+};
+const RANKING_HEADER_BY_FIELD = Object.fromEntries(
+  Object.entries(RANKING_FIELD_LABELS).map(([field, label]) => [field, normalizeRankingHeader(label)]),
+);
+
+function normalizeRankingHeader(value) {
+  return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+const rankingCellValue = (row, col) => {
+  if (!col) return undefined;
+  const value = row.getCell(col).value;
+  return value && typeof value === "object" && "result" in value ? value.result : value;
+};
+const rankingCellStr = (row, col) => {
+  const value = rankingCellValue(row, col);
+  return value === null || value === undefined ? "" : String(value).trim();
+};
+const rankingCellNum = (row, col) => {
+  const value = rankingCellValue(row, col);
+  if (value === null || value === undefined || value === "") return undefined;
+  return Number(value);
+};
+
+const rankingChangedFields = (existing, item) => {
+  const fields = [];
+  const pushIfChanged = (field, oldValue, newValue) => {
+    if (oldValue === newValue) return;
+    fields.push({ field, label: RANKING_FIELD_LABELS[field], oldValue: oldValue ?? null, newValue });
+  };
+  pushIfChanged("country", existing?.country ?? null, item.country);
+  pushIfChanged("continent", existing?.continent ?? null, item.continent);
+  WonoDestinationRanking.FACTOR_KEYS.forEach((field) => {
+    pushIfChanged(field, existing?.factors?.[field] ?? null, item.factors[field]);
+  });
+  return fields;
+};
+
+// Monthly refresh of the global ranking's 10 scoring factors from the data
+// team's CSV export (one row per destination). Upserts by destination name;
+// ?dryRun=true previews the diff with no writes, same URL with no query
+// commits it. Destinations missing from the sheet are left as-is — this
+// never deletes or deactivates anything, and rank/priority/score are always
+// recomputed from the factors, never read from the sheet.
+const bulkImportDestinationRanking = async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: "Upload a .csv file." });
+    if (!/\.csv$/i.test(req.file.originalname || "")) {
+      return res.status(400).json({ message: "Only .csv files are allowed." });
+    }
+    const dryRun = String(req.query.dryRun || "") === "true";
+
+    const workbook = new ExcelJS.Workbook();
+    await workbook.csv.read(Readable.from(req.file.buffer));
+    const sheet = workbook.worksheets[0];
+    if (!sheet) return res.status(400).json({ message: "The file has no readable rows." });
+
+    const columnCount = sheet.actualColumnCount || sheet.columnCount;
+    const headerRow = sheet.getRow(1);
+    const columns = {};
+    for (let col = 1; col <= columnCount; col += 1) {
+      const header = normalizeRankingHeader(headerRow.getCell(col).value);
+      if (header === "destination") columns.destination = col;
+      else {
+        const field = Object.keys(RANKING_HEADER_BY_FIELD).find((key) => RANKING_HEADER_BY_FIELD[key] === header);
+        if (field) columns[field] = col;
+      }
+    }
+    if (!columns.destination || !columns.country || !columns.continent) {
+      return res.status(400).json({ message: 'Could not find "Destination", "Country" and "Continent" columns.' });
+    }
+
+    let processedRows = 0;
+    const parsedRows = [];
+    const rowErrors = [];
+
+    sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber === 1) return;
+      const destination = rankingCellStr(row, columns.destination);
+      const country = rankingCellStr(row, columns.country);
+      const continent = rankingCellStr(row, columns.continent);
+      if (!destination && !country && !continent) return;
+      processedRows += 1;
+
+      if (!destination || !country || !continent) {
+        rowErrors.push({ rowNumber, reason: "Missing destination, country or continent." });
+        return;
+      }
+
+      const factors = {};
+      const missing = [];
+      WonoDestinationRanking.FACTOR_KEYS.forEach((field) => {
+        const value = rankingCellNum(row, columns[field]);
+        if (typeof value !== "number" || Number.isNaN(value) || value < 0 || value > 100) missing.push(RANKING_FIELD_LABELS[field]);
+        else factors[field] = value;
+      });
+      if (missing.length) {
+        rowErrors.push({ rowNumber, destination, reason: `Missing or invalid (must be 0-100): ${missing.join(", ")}.` });
+        return;
+      }
+
+      parsedRows.push({ rowNumber, destination, country, continent, factors });
+    });
+
+    if (!parsedRows.length) {
+      return res.status(200).json({
+        processedRows,
+        willInsertCount: 0,
+        willUpdateCount: 0,
+        unchangedCount: 0,
+        rowErrors,
+        preview: [],
+        message: "No valid destination rows were found. Nothing was changed.",
+      });
+    }
+
+    const key = (value) => String(value || "").trim().toLowerCase();
+    const existingDocs = await WonoDestinationRanking.find({}).lean();
+    const existingByKey = new Map(existingDocs.map((doc) => [key(doc.destination), doc]));
+
+    let willInsertCount = 0;
+    let willUpdateCount = 0;
+    let unchangedCount = 0;
+    const preview = [];
+    const operations = [];
+
+    parsedRows.forEach((item) => {
+      const existing = existingByKey.get(key(item.destination));
+      const changedFields = rankingChangedFields(existing, item);
+
+      if (existing && !changedFields.length) {
+        unchangedCount += 1;
+        return;
+      }
+
+      const action = existing ? "update" : "insert";
+      if (action === "insert") willInsertCount += 1; else willUpdateCount += 1;
+      preview.push({
+        id: existing ? String(existing._id) : key(item.destination),
+        destination: item.destination,
+        country: item.country,
+        continent: item.continent,
+        rowNumber: item.rowNumber,
+        action,
+        changedFields,
+      });
+
+      if (existing) {
+        operations.push({
+          updateOne: {
+            filter: { _id: existing._id },
+            update: { $set: { country: item.country, continent: item.continent, factors: item.factors, isActive: true } },
+          },
+        });
+      } else {
+        operations.push({
+          insertOne: {
+            document: { destination: item.destination, country: item.country, continent: item.continent, factors: item.factors, isActive: true },
+          },
+        });
+      }
+    });
+
+    if (dryRun) {
+      return res.status(200).json({ processedRows, willInsertCount, willUpdateCount, unchangedCount, rowErrors, preview });
+    }
+
+    let matchedCount = 0;
+    let modifiedCount = 0;
+    let upsertedCount = 0;
+    if (operations.length) {
+      const result = await WonoDestinationRanking.bulkWrite(operations);
+      matchedCount = result.matchedCount || 0;
+      modifiedCount = result.modifiedCount || 0;
+      upsertedCount = result.insertedCount || 0;
+      await recomputeActiveRanking();
+    }
+
+    return res.status(200).json({
+      message: "Destination ranking updated from CSV.",
+      processedRows,
+      matchedCount,
+      modifiedCount,
+      upsertedCount,
+      rowErrors,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   getDestinationsData,
   getWonoDestinationAnalytics,
   createWonoDestination,
   updateWonoDestination,
+  bulkImportDestinationRanking,
+  fetchNomadsCompanyListings,
 };

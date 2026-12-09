@@ -153,8 +153,8 @@ const updateDestinationListingInfo = async (req, res, next) => {
 };
 
 // Every destination that already has at least one listing uploaded, with its
-// business count and when it was last touched — for the Reupload tab, and for
-// disabling already-added destinations on the Add New tab.
+// business count, source workbook and latest upload time — for the Add New and
+// Reupload tabs.
 const getUploadedDestinations = async (req, res, next) => {
   try {
     const rows = await WonoDestinationListing.aggregate([
@@ -163,12 +163,20 @@ const getUploadedDestinations = async (req, res, next) => {
           _id: "$destination",
           count: { $sum: 1 },
           lastUpdated: { $max: "$updatedAt" },
+          uploadedAt: { $max: "$sourceUploadedAt" },
+          sheetName: { $first: "$sourceFileName" },
         },
       },
-      { $sort: { _id: 1 } },
+      { $sort: { uploadedAt: -1, lastUpdated: -1, _id: 1 } },
     ]);
     return res.status(200).json({
-      destinations: rows.map((row) => ({ destination: row._id, count: row.count, lastUpdated: row.lastUpdated })),
+      destinations: rows.map((row) => ({
+        destination: row._id,
+        count: row.count,
+        sheetName: row.sheetName || "",
+        uploadedAt: row.uploadedAt || row.lastUpdated,
+        lastUpdated: row.lastUpdated,
+      })),
     });
   } catch (error) {
     next(error);
@@ -185,6 +193,13 @@ const bulkImportDestinationListings = async (req, res, next) => {
     // Set when the caller already knows the destination (e.g. picked from a
     // dropdown on the Add New / Reupload tabs) — overrides the filename guess.
     const destinationOverride = String(req.body.destination || "").trim();
+    const uploadMode = String(req.body.uploadMode || "add").trim().toLowerCase() === "reupload" ? "reupload" : "add";
+    req.logContext = {
+      ...(req.logContext || {}),
+      module: "Data Upload",
+      page: uploadMode === "reupload" ? "Reupload Destination Data" : "Add Destination Data",
+      action: uploadMode === "reupload" ? "destination-reupload" : "destination-add-upload",
+    };
 
     const results = [];
     for (const file of files) {
@@ -243,6 +258,8 @@ const bulkImportDestinationListings = async (req, res, next) => {
           const scored = scoreListing(b, byCategory[b.category]);
           return {
             destination,
+            sourceFileName: file.originalname,
+            sourceUploadedAt: new Date(),
             category: b.category,
             businessName: b.businessName,
             continent: b.continent,
@@ -306,6 +323,8 @@ const bulkImportDestinationListings = async (req, res, next) => {
       }
     }
 
+    req.body.applied = results.some((result) => result.success) ? "true" : "false";
+    req.body.imported = results.reduce((total, result) => total + (result.success ? Number(result.imported || 0) : 0), 0);
     return res.status(200).json({ results });
   } catch (error) {
     next(error);
