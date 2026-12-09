@@ -16,6 +16,7 @@ const {
 const {
   computeCustomPlanPrice,
   computeCustomPlanMonthlyPrice,
+  expandCustomPlanModuleIds,
   getCustomPlanPricingBreakdown,
   getProfessionalPlanPriceUsd,
   getProfessionalAnnualPlanPriceUsd,
@@ -26,6 +27,7 @@ const {
   getDefaultEnabledModuleIdsForWorkspace,
   getDefaultEnabledModuleIdsForPlan,
 } = require("../config/hostWorkspaceModuleCatalog");
+const { activatePaidPlanForCompany } = require("../services/planActivationService");
 
 const PLAN_LABELS = { basic: "Basic Plan", professional: "Professional Plan", custom: "Custom Plan" };
 const PLAN_RANK = { basic: 0, professional: 1, custom: 2 };
@@ -308,9 +310,11 @@ const sendPlanPaymentLink = async (req, res, next) => {
     const cycle = normalizeBillingCycle(billingCycle || lead.billingCycle);
     const resolvedCustomModuleIds =
       normalizedPlan === "custom"
-        ? Array.isArray(customModuleIds) && customModuleIds.length
-          ? customModuleIds
-          : lead.customPlanModuleIds || []
+        ? await expandCustomPlanModuleIds(
+            Array.isArray(customModuleIds) && customModuleIds.length
+              ? customModuleIds
+              : lead.customPlanModuleIds || [],
+          )
         : [];
     // Discount inputs from this request, falling back to whatever staff last
     // saved for this lead (mirrors the customModuleIds fallback above).
@@ -431,7 +435,7 @@ const saveLeadCustomSelection = async (req, res, next) => {
     if (!Array.isArray(customModuleIds)) {
       return res.status(400).json({ message: "customModuleIds must be an array" });
     }
-    const ids = [...new Set(customModuleIds.map((id) => String(id)).filter(Boolean))];
+    const ids = await expandCustomPlanModuleIds(customModuleIds);
     const resolvedPriceOverrides = normalizePriceOverrides(priceOverrides);
     const resolvedOverallDiscountUsd = Math.max(0, Number(overallDiscountUsd) || 0);
 
@@ -548,66 +552,29 @@ const getHostCompanyPlanHistory = async (req, res, next) => {
 // tracking row. Shared by the webhook and, for symmetry, could be reused by
 // a manual "resync" action later if ever needed.
 const applyPaidPlanToWorkspace = async (link) => {
-  // link.workspaceId is a snapshot taken at PAYMENT-LINK CREATION time — null
-  // there correctly means "not registered yet" at that moment, but the host
-  // can go on to complete registration (creating their workspace on Basic)
-  // before actually paying. Re-resolving here, at confirmed-payment time,
-  // catches that case instead of silently skipping a workspace that exists
-  // by the time payment lands (same matching convention resolveWorkspaceForCompany
-  // already uses at link-creation time).
-  const workspaceId = link.workspaceId || (await resolveWorkspaceForCompany({
+  const paidCustomModuleIds =
+    link.plan === "custom"
+      ? await expandCustomPlanModuleIds(link.customModuleIds || [])
+      : [];
+  // A plan is company/account-level, not unit-level. Resolve every current
+  // non-deleted workspace at confirmation time so linked or disabled units
+  // cannot remain on the previous plan. workspaceId is still included as a
+  // fallback for legacy records whose company id/name no longer match.
+  const workspacePlanUpdate = await activatePaidPlanForCompany({
     companyId: link.companyId,
     companyName: link.companyName,
-  }))?._id;
-
-  if (workspaceId) {
-    const workspace = await Workspace.findById(workspaceId);
-    if (workspace) {
-      // Per-workspace, not just per-plan: a workspace's business vertical
-      // (Cafe, Hostel, etc.) unlocks its own modules (Cafe Management, Cafe
-      // Orders, ...) on top of the plan's own defaults — those are never
-      // part of getDefaultEnabledModuleIdsForPlan, only ever granted via
-      // whatever's written into enabledModuleIds.
-      const defaultModuleIds = getDefaultEnabledModuleIdsForWorkspace(link.plan, workspace.businessTypes);
-      // For Custom, the specific add-on modules staff priced and the host
-      // actually paid for (link.customModuleIds) must be part of what's
-      // ENABLED, not just recorded for billing — otherwise a host who paid
-      // for e.g. the HR/Finance department bundles never actually gets them
-      // after logging in, since the plan's own default set doesn't include
-      // any paid add-ons.
-      const restoredModuleIds = Array.from(
-        new Set([
-          ...defaultModuleIds,
-          ...(workspace.preDowngradeEnabledModuleIds || []),
-          ...(link.plan === "custom" ? link.customModuleIds || [] : []),
-        ]),
-      );
-      await Workspace.updateOne(
-        { _id: workspace._id },
-        {
-          $set: {
-            selectedPlan: link.plan,
-            purchasedPlan: link.plan,
-            billingCycle: link.billingCycle || "monthly",
-            planStatus: "active",
-            planStartDate: workspace.planStartDate || link.periodStart || new Date(),
-            planExpiryDate: link.periodEnd,
-            planLastPaidAt: link.paidAt || new Date(),
-            planExpiryWarningSentAt: null,
-            // A real payment converts a trial into a paid subscription — never
-            // leave isTrialing true after this, or the dashboard keeps showing
-            // the trial-renewal banner even though the host already paid.
-            isTrialing: false,
-            enabledModuleIds: restoredModuleIds,
-            preDowngradeEnabledModuleIds: [],
-            ...(link.plan === "custom" && link.customModuleIds?.length
-              ? { customPlanModuleIds: link.customModuleIds }
-              : {}),
-          },
-        },
-      );
-    }
-  }
+    workspaceId: link.workspaceId,
+    plan: link.plan,
+    billingCycle: link.billingCycle,
+    paidAt: link.paidAt || new Date(),
+    periodStart: link.periodStart,
+    periodEnd: link.periodEnd,
+    customModuleIds: paidCustomModuleIds,
+    customPlanMonthlyPriceUsd:
+      link.plan === "custom"
+        ? link.customPricingBreakdown?.totalMonthlyPriceUsd
+        : null,
+  });
   // Still genuinely no workspace (pre-registration initial payment, and none
   // was created since) — nothing to update here. completeWorkspaceSetup
   // (HostPanel) reads HostLeadCompany's paymentStatus/paymentConfirmedAt/plan
@@ -627,6 +594,9 @@ const applyPaidPlanToWorkspace = async (link) => {
         // A real payment ends any trial — otherwise a converted paying
         // customer still shows "trialing" on the staff analytics dashboard.
         subscriptionStatus: "active",
+        ...(link.plan === "custom"
+          ? { customPlanModuleIds: paidCustomModuleIds }
+          : {}),
       },
       // Only set inviteUnlockedAt if not already set — a company that pays,
       // gets invited, then later renews should not have its original
@@ -638,6 +608,7 @@ const applyPaidPlanToWorkspace = async (link) => {
     { companyId: link.companyId, inviteUnlockedAt: null },
     { $set: { inviteUnlockedAt: link.paidAt || new Date() } },
   );
+  return workspacePlanUpdate;
 };
 
 // GET /api/public/trial-checkout-status?session_id=cs_...
@@ -691,12 +662,34 @@ const getPublicPlanPaymentStatus = async (req, res, next) => {
     } catch (error) {
       return res.status(404).json({ message: "Payment not found" });
     }
-    const link = session?.payment_link
+    let link = session?.payment_link
       ? await PlanPaymentLink.findOne({ stripePaymentLinkId: session.payment_link }).lean()
       : null;
     if (!link) return res.status(404).json({ message: "Payment not found" });
 
-    const confirmed = link.status === "paid";
+    // Self-heal a confirmed current payment if the original webhook reached
+    // Stripe/PlanPaymentLink but failed before entitlement activation. This
+    // also repairs affected in-flight payments after deployment without
+    // requiring staff to charge again or manually edit the workspace.
+    const cycleStillCurrent =
+      !link.periodEnd || new Date(link.periodEnd).getTime() > Date.now();
+    if (
+      session.payment_status === "paid" &&
+      link.status === "paid" &&
+      !link.workspaceAppliedAt &&
+      cycleStillCurrent
+    ) {
+      await applyPaidPlanToWorkspace(link);
+      link = await PlanPaymentLink.findByIdAndUpdate(
+        link._id,
+        { workspaceAppliedAt: new Date() },
+        { new: true },
+      ).lean();
+    }
+
+    // Stripe can confirm payment before our workspace writes finish. Keep the
+    // success page in "processing" until the paid plan has actually applied.
+    const confirmed = link.status === "paid" && Boolean(link.workspaceAppliedAt);
     const status = confirmed
       ? "confirmed"
       : session.payment_status === "paid"
@@ -741,14 +734,16 @@ const handlePlanPaymentWebhookEvent = async (session) => {
   const link =
     updated || (await PlanPaymentLink.findOne({ stripePaymentLinkId: session.payment_link }));
   if (!link) return;
-  // If this event was already fully processed (invoice populated), a
-  // redelivery is a safe no-op.
-  if (!updated && link.stripeInvoiceId) return;
+  // A paid row is not necessarily an applied row: activation can fail after
+  // Stripe confirms payment. Only workspaceAppliedAt proves the entitlement
+  // write completed; otherwise a webhook redelivery must retry it. Email
+  // delivery remains independently retryable below.
+  const alreadyApplied = Boolean(link.workspaceAppliedAt);
 
-  let stripeInvoiceId = null;
-  let invoicePdfUrl = null;
-  let hostedInvoiceUrl = null;
-  if (session.invoice) {
+  let stripeInvoiceId = link.stripeInvoiceId || null;
+  let invoicePdfUrl = link.invoicePdfUrl || null;
+  let hostedInvoiceUrl = link.hostedInvoiceUrl || null;
+  if (session.invoice && !stripeInvoiceId) {
     try {
       const invoice = await stripe.invoices.retrieve(session.invoice);
       stripeInvoiceId = invoice.id;
@@ -772,15 +767,22 @@ const handlePlanPaymentWebhookEvent = async (session) => {
     periodEnd = end;
   }
 
-  const claimed = await PlanPaymentLink.findOneAndUpdate(
+  let claimed = await PlanPaymentLink.findOneAndUpdate(
     { _id: link._id },
     { stripeInvoiceId, invoicePdfUrl, hostedInvoiceUrl, periodStart, periodEnd },
     { new: true },
   );
 
-  await applyPaidPlanToWorkspace(claimed);
+  if (!alreadyApplied) {
+    await applyPaidPlanToWorkspace(claimed);
+    claimed = await PlanPaymentLink.findByIdAndUpdate(
+      claimed._id,
+      { workspaceAppliedAt: new Date() },
+      { new: true },
+    );
+  }
 
-  if (claimed.changeType === "initial") {
+  if (claimed.changeType === "initial" && !claimed.planStartedEmailSentAt) {
     await sendMail({
       to: claimed.leadEmail,
       ...buildPlanStartedEmail({
@@ -790,31 +792,42 @@ const handlePlanPaymentWebhookEvent = async (session) => {
         startDate: claimed.periodStart,
       }),
     });
+    claimed = await PlanPaymentLink.findByIdAndUpdate(
+      claimed._id,
+      { planStartedEmailSentAt: new Date() },
+      { new: true },
+    );
   }
 
-  await sendMail({
-    to: claimed.leadEmail,
-    ...buildPlanPaymentConfirmationEmail({
-      customerName: claimed.leadName,
-      companyName: claimed.companyName,
-      planLabel: PLAN_LABELS[claimed.plan],
-      amount: claimed.amount,
-      paidAt: claimed.paidAt,
-      periodEnd: claimed.periodEnd,
-      changeType: claimed.changeType,
-      invoiceUrl: claimed.hostedInvoiceUrl || claimed.invoicePdfUrl,
-      customPricingBreakdown: claimed.customPricingBreakdown,
-    }),
-    attachments: claimed.invoicePdfUrl
-      ? [
-          {
-            filename: `invoice-${PLAN_LABELS[claimed.plan]?.replace(/\s+/g, "-") || claimed.plan}.pdf`,
-            path: claimed.invoicePdfUrl,
-            contentType: "application/pdf",
-          },
-        ]
-      : undefined,
-  });
+  if (!claimed.confirmationEmailSentAt) {
+    await sendMail({
+      to: claimed.leadEmail,
+      ...buildPlanPaymentConfirmationEmail({
+        customerName: claimed.leadName,
+        companyName: claimed.companyName,
+        planLabel: PLAN_LABELS[claimed.plan],
+        amount: claimed.amount,
+        paidAt: claimed.paidAt,
+        periodEnd: claimed.periodEnd,
+        changeType: claimed.changeType,
+        invoiceUrl: claimed.hostedInvoiceUrl || claimed.invoicePdfUrl,
+        customPricingBreakdown: claimed.customPricingBreakdown,
+      }),
+      attachments: claimed.invoicePdfUrl
+        ? [
+            {
+              filename: `invoice-${PLAN_LABELS[claimed.plan]?.replace(/\s+/g, "-") || claimed.plan}.pdf`,
+              path: claimed.invoicePdfUrl,
+              contentType: "application/pdf",
+            },
+          ]
+        : undefined,
+    });
+    await PlanPaymentLink.updateOne(
+      { _id: claimed._id },
+      { confirmationEmailSentAt: new Date() },
+    );
+  }
 };
 
 // GET /api/hostpanel/plan/:companyId/invoices — called by HostPanel's own

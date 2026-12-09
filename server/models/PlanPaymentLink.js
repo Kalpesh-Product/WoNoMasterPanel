@@ -197,6 +197,22 @@ const planPaymentLinkSchema = new mongoose.Schema(
       trim: true,
       default: null,
     },
+    // Payment receipt and plan activation are separate idempotent stages.
+    // If workspace activation fails after Stripe confirms payment, leaving
+    // this null lets a webhook redelivery safely retry instead of treating
+    // the invoice metadata as proof that the whole operation completed.
+    workspaceAppliedAt: {
+      type: Date,
+      default: null,
+    },
+    planStartedEmailSentAt: {
+      type: Date,
+      default: null,
+    },
+    confirmationEmailSentAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

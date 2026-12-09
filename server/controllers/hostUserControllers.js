@@ -4322,7 +4322,19 @@ const handleStripeWebhook = async (req, res) => {
               stripePaymentLinkId: session.payment_link,
             });
             if (isKnownPlanLink) {
-              await handlePlanPaymentWebhookEvent(session);
+              try {
+                await handlePlanPaymentWebhookEvent(session);
+              } catch (error) {
+                // Stripe must receive a non-2xx response when entitlement
+                // activation fails. The PlanPaymentLink keeps
+                // workspaceAppliedAt null, so Stripe's redelivery can retry
+                // the workspace/module writes without charging again.
+                console.error("Failed to apply paid host plan:", error);
+                return res.status(500).json({
+                  received: false,
+                  message: "Plan payment received but activation is still pending.",
+                });
+              }
             } else {
               await handleVerificationPaymentWebhookEvent(session);
             }

@@ -13,6 +13,42 @@ const getOrCreatePlanPricingSettings = async () => {
 const listModulePricing = () =>
   ModulePricing.find().sort({ itemType: 1, label: 1 }).lean();
 
+// Department rows are paid bundles. Persist the department id for pricing,
+// plus every module it contains for entitlement checks. A Set keeps the
+// resulting selection canonical when modules are also picked individually.
+const expandCustomPlanModuleIdsFromRows = (moduleIds = [], departmentRows = []) => {
+  const selected = new Set(
+    (Array.isArray(moduleIds) ? moduleIds : [])
+      .map((id) => String(id || "").trim())
+      .filter(Boolean),
+  );
+  if (!selected.size) return [];
+
+  departmentRows.forEach((department) => {
+    if (!selected.has(String(department.itemId || "").trim())) return;
+    (department.includesModuleIds || []).forEach((id) => {
+      const normalized = String(id || "").trim();
+      if (normalized) selected.add(normalized);
+    });
+  });
+  return Array.from(selected);
+};
+
+const expandCustomPlanModuleIds = async (moduleIds = []) => {
+  const normalizedIds = (Array.isArray(moduleIds) ? moduleIds : [])
+    .map((id) => String(id || "").trim())
+    .filter(Boolean);
+  if (!normalizedIds.length) return [];
+
+  const departments = await ModulePricing.find({
+    itemType: "department",
+    itemId: { $in: normalizedIds },
+  })
+    .select("itemId includesModuleIds")
+    .lean();
+  return expandCustomPlanModuleIdsFromRows(normalizedIds, departments);
+};
+
 const upsertModulePricing = async ({
   itemType,
   itemId,
@@ -322,6 +358,8 @@ const computeCustomPlanPrice = async (
 module.exports = {
   getOrCreatePlanPricingSettings,
   listModulePricing,
+  expandCustomPlanModuleIds,
+  expandCustomPlanModuleIdsFromRows,
   upsertModulePricing,
   deleteModulePricing,
   updatePlanPricingSettings,
