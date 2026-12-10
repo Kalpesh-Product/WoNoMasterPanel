@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   Edit,
+  GitCompare,
   Globe,
   Layers3,
   Plus,
@@ -15,6 +16,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { queryClient } from "../../../main";
@@ -31,89 +33,17 @@ import {
   tierPillClass,
 } from "../../../constants/algo2Metrics";
 import { NOMADS_API_BASE_URL } from "../../../constants/api";
+import {
+  ATTRIBUTE_KEY_ALIASES,
+  CATEGORY_DEFINITIONS,
+  getAttributeLabel,
+  resolveAttributeKey,
+  titleCaseAttributeKey,
+} from "../../../constants/algo2Attributes";
 import { downloadCsv } from "../../../utils/csvExport";
 import Algo2MathDrawer from "./Algo2MathDrawer";
 
 const WORLD_RANKING_ENDPOINT = `${NOMADS_API_BASE_URL}/state-wise-weight-v2`;
-
-// Algo 2.0 categories. The Master Panel naming uses `financialStability`,
-// while the calc engine key is `financialStabilityLowRisk` — the alias below
-// keeps the UI copy stable while calculating with the real formula.
-const CATEGORY_DEFINITIONS = {
-  world: {
-    label: "World Ranking (9 Pillars)",
-    attributes: [
-      "bestForNomads",
-      "mostAffordable",
-      "safestCities",
-      "easyVisaLongStay",
-      "strongNomadCommunity",
-      "healthcareFriendly",
-      "startupBusinessOpportunities",
-      "cleanAirEnvironment",
-      "bestWorkInfrastructure",
-    ],
-  },
-  savings: {
-    label: "Increase Your Savings (6)",
-    attributes: [
-      "maximumSavings",
-      "lowTaxation",
-      "purchasingPower",
-      "financialStability",
-      "startupSetupCost",
-      "balancedFinancialLifestyle",
-    ],
-  },
-  remote: {
-    label: "Work From Anywhere (6)",
-    attributes: [
-      "bestForRemoteWorkSetup",
-      "mostAffordable",
-      "bestConnectedCitiesFlights",
-      "strongNomadCommunity",
-      "fastInternetCities",
-      "bestWorkInfrastructure",
-    ],
-  },
-  career: {
-    label: "Advance Your Career (8)",
-    attributes: [
-      "startupEcosystems",
-      "remoteJobOpportunities",
-      "techTalentDensity",
-      "startupFundingSupport",
-      "ventureCapitalPresence",
-      "founderNomads",
-      "balancedCareerGrowth",
-      "conferencesEvents",
-    ],
-  },
-  community: {
-    label: "Find Your Community (9)",
-    attributes: [
-      "socialPartyLifestyle",
-      "chillWellnessLifestyle",
-      "adventureExploration",
-      "strongNomadCommunity",
-      "soloNomads",
-      "coupleFriendlyLifestyle",
-      "femaleFriendlyLifestyle",
-      "familyFriendlyLifestyle",
-      "founderNomads",
-    ],
-  },
-};
-
-const ATTRIBUTE_KEY_ALIASES = {
-  financialStability: "financialStabilityLowRisk",
-};
-
-const ATTRIBUTE_LABEL_OVERRIDES = {
-  financialStabilityLowRisk: "Financial Stability",
-  easyVisaLongStay: "Easy Visa & Long Stay",
-  startupBusinessOpportunities: "Startup Business Opportunities",
-};
 
 const TIER_THRESHOLDS = [
   { min: "≥ 9.0", index: 0 },
@@ -122,17 +52,6 @@ const TIER_THRESHOLDS = [
   { min: "≥ 5.0", index: 3 },
   { min: "< 5.0", index: 4 },
 ];
-
-const resolveAttributeKey = (key) => ATTRIBUTE_KEY_ALIASES[key] || key;
-
-const titleCaseAttributeKey = (key = "") =>
-  key
-    .replace(/([A-Z])/g, " $1")
-    .replace(/^./, (char) => char.toUpperCase())
-    .trim();
-
-const getAttributeLabel = (key) =>
-  ATTRIBUTE_LABEL_OVERRIDES[key] || titleCaseAttributeKey(key);
 
 const CALCULATION_CONFIG = Object.keys(STATEWISE_WEIGHT_FORMULAS).map(
   (formula) => ({ label: getAttributeLabel(formula), formula }),
@@ -406,6 +325,7 @@ const WorldRankingWeightsV2 = () => {
   const [selectedCategory, setSelectedCategory] = useState("world");
   const [selectedAttribute, setSelectedAttribute] = useState("bestForNomads");
   const [mathRow, setMathRow] = useState(null);
+  const navigate = useNavigate();
 
   const {
     data: rows = [],
@@ -805,15 +725,26 @@ const WorldRankingWeightsV2 = () => {
                 formula behind every rank.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleExportWeights}
-              disabled={!rankedRows.length}
-              data-tour="world-ranking-weights-v2-export"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2.5 text-[11px] font-pmedium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
-            >
-              <Download size={13} /> Export Weights (.csv)
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard/destination-comparison")}
+                disabled={!rankedRows.length}
+                data-tour="world-ranking-weights-v2-compare"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-[11px] font-pmedium text-slate-700 shadow-sm transition-colors hover:border-blue-200 hover:text-[#2563EB] disabled:opacity-50"
+              >
+                <GitCompare size={13} /> Compare Destinations
+              </button>
+              <button
+                type="button"
+                onClick={handleExportWeights}
+                disabled={!rankedRows.length}
+                data-tour="world-ranking-weights-v2-export"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2.5 text-[11px] font-pmedium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:opacity-50"
+              >
+                <Download size={13} /> Export Weights (.csv)
+              </button>
+            </div>
           </div>
 
           {isPending ? (

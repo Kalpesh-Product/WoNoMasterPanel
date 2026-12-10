@@ -220,6 +220,31 @@ const BreadCrumbComponent = () => {
     return <BreadcrumbsShell>{editBreadcrumbs}</BreadcrumbsShell>;
   }
 
+  // "/destination-comparison" has no page of its own in the URL under
+  // World Ranking Weights (v2) — it's reached from that page's "Compare
+  // Destinations" button, so the breadcrumb chain is built explicitly
+  // rather than from the (flat, single-segment) route path.
+  const isDestinationComparisonRoute = pathSegments[0] === "destination-comparison";
+
+  if (isDestinationComparisonRoute) {
+    const comparisonBreadcrumbs = [
+      <Link
+        key="world-ranking-weights-v2"
+        underline="hover"
+        color="inherit"
+        onClick={() => navigate("/dashboard/world-ranking-weights-v2")}
+        style={{ cursor: "pointer" }}
+      >
+        World Ranking Weights (Algo 2.0)
+      </Link>,
+      <Typography key="destination-comparison" color="text.primary">
+        Destination Comparison
+      </Typography>,
+    ];
+
+    return <BreadcrumbsShell>{comparisonBreadcrumbs}</BreadcrumbsShell>;
+  }
+
   // Generate breadcrumb links
   const breadcrumbs = pathSegments.map((segment, index) => {
     const isLast = index === pathSegments.length - 1;

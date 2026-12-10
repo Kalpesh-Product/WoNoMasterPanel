@@ -236,6 +236,7 @@ import DestinationsDataEditRouter from "../pages/Dashboard/FrontendDashboard/Des
 import EditCompany from "../pages/Dashboard/FrontendDashboard/EditCompany";
 import WorldRankingWeights from "../pages/Dashboard/FrontendDashboard/WorldRankingWeights";
 import WorldRankingWeightsV2 from "../pages/Dashboard/FrontendDashboard/WorldRankingWeightsV2";
+import DestinationComparisonPage from "../pages/Dashboard/FrontendDashboard/DestinationComparisonPage";
 import PublishListings from "../pages/Dashboard/FrontendDashboard/PublishListings";
 import NomadSignupLeads from "../pages/Dashboard/FrontendDashboard/NomadSignupLeads";
 import NomadClickAnalytics from "../pages/Dashboard/FrontendDashboard/NomadClickAnalytics";
@@ -701,6 +702,10 @@ export const routes = createBrowserRouter([
                   {
                     path: "world-ranking-weights-v2",
                     element: <WorldRankingWeightsV2 />,
+                  },
+                  {
+                    path: "destination-comparison",
+                    element: <DestinationComparisonPage />,
                   },
                   {
                     path: "visa-countries",
