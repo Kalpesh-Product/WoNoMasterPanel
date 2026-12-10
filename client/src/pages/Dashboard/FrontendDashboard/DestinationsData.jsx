@@ -1424,11 +1424,11 @@ const DestinationsData = () => {
                       filteredDetailData.map((item, index) => (
                         <tr key={item._id || item.businessId || `${item.companyId}-${index}`} className="hover:bg-slate-50/50 transition-colors group">
                           <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{index + 1}</td>
-                          <td className="px-5 py-4 align-top font-pmedium text-[#0F172A] text-[13px] truncate max-w-[200px]">{detailNameValue(item)}</td>
+                          <td title={detailNameValue(item)} className="px-5 py-4 align-top font-pmedium text-[#0F172A] text-[13px] truncate max-w-[200px]">{detailNameValue(item)}</td>
                           <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{item[detailSecondaryField] || "-"}</td>
                           <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{detailThirdValue(item)}</td>
                           {detailFourthField && (
-                            <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 truncate max-w-[200px]">{item[detailFourthField] || "-"}</td>
+                            <td title={item[detailFourthField] || "-"} className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 truncate max-w-[200px]">{item[detailFourthField] || "-"}</td>
                           )}
                           <td className="px-5 py-4 align-top text-center">
                             <span className={statusPillClass(item.isActive === false ? "Inactive" : "Active")}>
