@@ -1399,8 +1399,8 @@ const DestinationsData = () => {
                     <tr>
                       <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Sr No</th>
                       <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Name</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" || isListingDetail ? "Type" : detailType === "restaurant" ? "Type" : "Category"}</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{isListingDetail ? "Location" : detailType === "event" ? "Month" : "Rating"}</th>
+                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" || isListingDetail ? "Type" : detailType === "restaurant" ? "Type" : detailType === "blog" || detailType === "news" ? "Author" : "Category"}</th>
+                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{isListingDetail ? "Location" : detailType === "event" ? "Month" : detailType === "blog" || detailType === "news" ? "Source" : "Rating"}</th>
                       {detailFourthField && (
                         <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" ? "Venue" : "Address"}</th>
                       )}
