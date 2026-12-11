@@ -97,6 +97,7 @@ const {
   setPromotionCodeActive,
   deletePromotionCode,
 } = require("../controllers/planPricingControllers");
+const { getHostInvoices, markHostInvoiceAsPaid } = require("../controllers/hostInvoiceControllers");
 
 //company
 router.post(
@@ -165,6 +166,8 @@ router.get("/destination-listings", getDestinationListings);
 router.patch("/destination-listings/:id", updateDestinationListingInfo);
 router.post("/destination-listings/bulk-import", uploadSpreadsheets.array("files", 30), bulkImportDestinationListings);
 router.get("/host-companies", getHostLeadCompanies);
+router.get("/host-companies/:companyId/invoices", getHostInvoices);
+router.patch("/host-companies/:companyId/invoices/:invoiceId/mark-paid", verifyJwt, markHostInvoiceAsPaid);
 router.post(
   "/transfer-nomad-listing",
   setLogModule("Nomad Listings"),
