@@ -1087,6 +1087,14 @@ const DEPARTMENT_ACCESS_BLUEPRINT = [
       { id: "finance-budget", name: "Finance & Budget" },
       { id: "billing-payments", name: "Billing & Payments" },
       { id: "accounting", name: "Accounting" },
+      // Custom-plan-only finance add-ons — kept in sync with HostPanel's
+      // workspaceModuleCatalog.ts finance-department tabs.
+      { id: "landlord-payables", name: "Landlord Payables" },
+      { id: "statutory-payments", name: "Statutory Payments" },
+      { id: "cashflow", name: "Cashflow & Calendar" },
+      { id: "vendors", name: "Vendors & Payables" },
+      { id: "client-invoices", name: "Client Invoices" },
+      { id: "insights", name: "Finance Insights" },
     ],
   },
   {
