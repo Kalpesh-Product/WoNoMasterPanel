@@ -19,6 +19,17 @@ if (!bloggersPath || !newsWritersPath) {
   throw new Error('Usage: node importContributors.js "<Bloggers.xlsx path>" "<News Writers.xlsx path>"');
 }
 
+const escapeRegex = (value = "") => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Full names collide across different real people far more often than
+// emails or websites do, so prefer those as the identity key and only fall
+// back to fullName when a row has neither.
+const contributorMatchFilter = (row, contributionType) => {
+  if (row.email) return { email: new RegExp(`^${escapeRegex(row.email)}$`, "i"), contributionType };
+  if (row.website) return { website: new RegExp(`^${escapeRegex(row.website)}$`, "i"), contributionType };
+  return { fullName: new RegExp(`^${escapeRegex(row.fullName)}$`, "i"), contributionType };
+};
+
 const cellStr = (row, col) => {
   const v = row.getCell(col).value;
   if (v && typeof v === "object" && "hyperlink" in v) {
@@ -59,7 +70,7 @@ const importSheet = async (filePath, contributionType) => {
 
   for (const row of rows) {
     await Contributor.findOneAndUpdate(
-      { fullName: row.fullName, contributionType },
+      contributorMatchFilter(row, contributionType),
       { $set: row },
       { upsert: true }
     );
