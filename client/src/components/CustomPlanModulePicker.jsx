@@ -3,6 +3,44 @@ import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import useAxiosPrivate from "../hooks/useAxiosPrivate";
 
+const expandDepartmentSelection = (selection = [], rows = []) => {
+  const expanded = new Set(selection);
+  rows.forEach((row) => {
+    if (row.itemType === "department" && expanded.has(row.itemId)) {
+      (row.includesModuleIds || []).forEach((id) => expanded.add(id));
+    }
+  });
+  return Array.from(expanded);
+};
+
+const updateSelectionForRow = (selection, row, checked, rows) => {
+  const next = new Set(selection);
+  if (row.itemType !== "department") {
+    if (checked) next.add(row.itemId);
+    else next.delete(row.itemId);
+    return Array.from(next);
+  }
+
+  if (checked) {
+    next.add(row.itemId);
+    (row.includesModuleIds || []).forEach((id) => next.add(id));
+    return Array.from(next);
+  }
+
+  next.delete(row.itemId);
+  const otherSelectedDepartments = rows.filter(
+    (candidate) =>
+      candidate.itemType === "department" && next.has(candidate.itemId),
+  );
+  (row.includesModuleIds || []).forEach((moduleId) => {
+    const coveredElsewhere = otherSelectedDepartments.some((department) =>
+      (department.includesModuleIds || []).includes(moduleId),
+    );
+    if (!coveredElsewhere) next.delete(moduleId);
+  });
+  return Array.from(next);
+};
+
 // Shared by Signup Leads (new Custom-plan signups) and Upgrade Plan
 // (existing workspaces requesting a Custom upgrade) — module/department
 // checkboxes with a live total price, both reading the exact same Plan
@@ -61,6 +99,28 @@ const CustomPlanModulePicker = ({
     },
     enabled: open,
   });
+
+  const pricingRows = useMemo(() => planPricing?.rows || [], [planPricing]);
+  const includedModuleLabels = useMemo(() => {
+    const included = new Map();
+    pricingRows.forEach((row) => {
+      if (row.itemType !== "department" || !selectedModuleIds.includes(row.itemId)) return;
+      (row.includesModuleIds || []).forEach((moduleId) => {
+        included.set(moduleId, [...(included.get(moduleId) || []), row.label]);
+      });
+    });
+    return included;
+  }, [pricingRows, selectedModuleIds]);
+
+  useEffect(() => {
+    if (!open || !pricingRows.length) return;
+    setSelectedModuleIds((current) => {
+      const expanded = expandDepartmentSelection(current, pricingRows);
+      return expanded.length === current.length && expanded.every((id) => current.includes(id))
+        ? current
+        : expanded;
+    });
+  }, [open, pricingRows]);
 
   // Mirrors the server's buildCustomPlanPricingBreakdownFromRows
   // (modulePricingService.js) exactly, so the number shown here is the
@@ -185,8 +245,11 @@ const CustomPlanModulePicker = ({
             </p>
           )}
           <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-            {(planPricing?.rows || []).map((row) => {
-              const isChecked = selectedModuleIds.includes(row.itemId);
+            {pricingRows.map((row) => {
+              const includedByDepartments = includedModuleLabels.get(row.itemId) || [];
+              const isIncludedModule =
+                row.itemType === "module" && includedByDepartments.length > 0;
+              const isChecked = selectedModuleIds.includes(row.itemId) || isIncludedModule;
               // Only rows that actually contribute to the subtotal (a
               // department, or a standalone module not already covered by a
               // selected department bundle) get a discount field — a module
@@ -209,25 +272,27 @@ const CustomPlanModulePicker = ({
                       <input
                         type="checkbox"
                         checked={isChecked}
+                        disabled={isIncludedModule}
                         onChange={(e) =>
-                          setSelectedModuleIds((prev) => {
-                            const relatedIds = row.itemType === "department"
-                              ? [row.itemId, ...(row.includesModuleIds || [])]
-                              : [row.itemId];
-                            const next = new Set(prev);
-                            if (e.target.checked) {
-                              relatedIds.forEach((id) => next.add(id));
-                            } else {
-                              relatedIds.forEach((id) => next.delete(id));
-                            }
-                            return Array.from(next);
-                          })
+                          setSelectedModuleIds((prev) =>
+                            updateSelectionForRow(
+                              prev,
+                              row,
+                              e.target.checked,
+                              pricingRows,
+                            ),
+                          )
                         }
                       />
                       {row.label}
                       {row.itemType === "department" && (
                         <span className="text-[9px] uppercase tracking-wider text-blue-500">
-                          bundle
+                          bundle · {(row.includesModuleIds || []).length} modules
+                        </span>
+                      )}
+                      {isIncludedModule && (
+                        <span className="text-[9px] text-blue-500">
+                          included with {includedByDepartments.join(", ")}
                         </span>
                       )}
                     </span>
@@ -277,7 +342,7 @@ const CustomPlanModulePicker = ({
                 </div>
               );
             })}
-            {!(planPricing?.rows || []).length && (
+            {!pricingRows.length && (
               <p className="text-[11px] text-slate-400">
                 No priced add-on modules configured yet in Plan Pricing settings.
               </p>

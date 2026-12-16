@@ -23,9 +23,12 @@ const { getDefaultEnabledModuleIdsForWorkspace } = require("../../config/hostWor
 const {
   getFreeTrialConfig,
   getProfessionalPlanPriceUsd,
+  computeCustomPlanMonthlyPrice,
+  expandCustomPlanModuleIds,
   getActiveTrialPromotionCodeId,
   getOrCreateSystemFreeTrialCoupon,
 } = require("../../services/modulePricingService");
+const { activatePaidPlanForCompany } = require("../../services/planActivationService");
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 const { resolveHostPanelFrontendUrl } = require("../planPaymentControllers");
 const PlanPaymentLink = require("../../models/PlanPaymentLink");
@@ -1194,6 +1197,10 @@ const requestUpgradePlan = async (req, res, next) => {
     const normalizedRequestedPlan = String(requestedPlan).trim().toLowerCase();
     const normalizedBillingCycle =
       String(billingCycle || "").trim().toLowerCase() === "annual" ? "annual" : "monthly";
+    const expandedCustomModuleIds =
+      normalizedRequestedPlan === "custom" && Array.isArray(customModuleIds)
+        ? await expandCustomPlanModuleIds(customModuleIds)
+        : null;
 
     // A new upgrade request starts a fresh review cycle on this row — reset
     // the previous cycle's payment-link/paid/upgraded tracking so the
@@ -1218,8 +1225,8 @@ const requestUpgradePlan = async (req, res, next) => {
           // these pre-filled (and can still adjust) on the Upgrade Plan
           // page before sending the payment link. Left untouched for a
           // Professional request (no module selection involved).
-          ...(normalizedRequestedPlan === "custom" && Array.isArray(customModuleIds)
-            ? { customPlanModuleIds: customModuleIds }
+          ...(expandedCustomModuleIds
+            ? { customPlanModuleIds: expandedCustomModuleIds }
             : {}),
         },
       },
@@ -1680,12 +1687,13 @@ const updateRequestedPlanModules = async (req, res, next) => {
     if (!Array.isArray(customModuleIds)) {
       return res.status(400).json({ message: "customModuleIds must be an array" });
     }
+    const expandedCustomModuleIds = await expandCustomPlanModuleIds(customModuleIds);
 
     const company = await HostLeadCompany.findOneAndUpdate(
       { companyId: String(companyId).trim() },
       {
         $set: {
-          customPlanModuleIds: customModuleIds,
+          customPlanModuleIds: expandedCustomModuleIds,
           paymentLinkUrl: "",
           paymentLinkSentAt: null,
         },
@@ -1733,8 +1741,9 @@ const updateUpgradePaymentStatus = async (req, res, next) => {
     let workspacePlanUpdate = null;
 
     if (paymentStatus) {
-      company.paymentConfirmedAt = new Date();
-      company.upgradeStatus = "paid";
+      const paidAt = new Date();
+      company.paymentConfirmedAt = paidAt;
+      company.upgradeStatus = "active";
 
       const requestedPlan = String(company.requestedPlan || "")
         .trim()
@@ -1745,52 +1754,30 @@ const updateUpgradePaymentStatus = async (req, res, next) => {
         }
         company.plan = requestedPlan;
 
-        // Actually apply the upgrade to the live workspace, not just this
-        // tracking record — this is the step that used to be missing:
-        // "Mark As Paid" previously only updated HostLeadCompany.plan for
-        // display here, leaving Workspace.selectedPlan (the field HostPanel
-        // actually gates modules on, via canPlanAccess()) untouched. Master
-        // panel and HostPanel share the same DB, so this writes directly
-        // into HostPanel's Workspace collection, same pattern already used
-        // by updateWorkspaceEnabledModules above. Module *visibility* for
-        // the plan's own defaults (BASIC_DEFAULT_IDS/PROFESSIONAL_DEFAULT_IDS)
-        // is computed live from selectedPlan on every HostPanel request
-        // (buildWorkspaceModulesStructure) — but vertical modules (Cafe
-        // Management, etc.) are NOT: they only ever come from whatever's
-        // stored in enabledModuleIds, so this must recompute and write that
-        // too, per workspace (each can have its own business vertical).
+        // Keep this manual recovery path behaviorally identical to the Stripe
+        // webhook: activate every non-deleted unit, persist the paid Custom
+        // selection, and unlock those exact modules plus each unit's vertical
+        // defaults. Using the shared service prevents the two paths drifting.
         if (WORKSPACE_PLAN_VALUES.has(requestedPlan)) {
-          const companyIdRegex = buildCompanyIdPrefixRegex(company.companyId);
-          const companyNameRegex = buildExactCaseInsensitiveRegex(
-            company.companyName,
-          );
-          const matchOr = [];
-          if (companyIdRegex)
-            matchOr.push({ companyId: { $regex: companyIdRegex } });
-          if (companyNameRegex)
-            matchOr.push({ businessName: { $regex: companyNameRegex } });
-          if (matchOr.length) {
-            const matchingWorkspaces = await Workspace.find({ $or: matchOr, isActive: true }).select(
-              "_id businessTypes",
-            );
-            await Promise.all(
-              matchingWorkspaces.map((workspace) =>
-                Workspace.updateOne(
-                  { _id: workspace._id },
-                  {
-                    $set: {
-                      selectedPlan: requestedPlan,
-                      enabledModuleIds: getDefaultEnabledModuleIdsForWorkspace(
-                        requestedPlan,
-                        workspace.businessTypes,
-                      ),
-                    },
-                  },
-                ),
-              ),
-            );
-            workspacePlanUpdate = { modifiedCount: matchingWorkspaces.length };
-          }
+          const customModuleIds =
+            requestedPlan === "custom" ? company.customPlanModuleIds || [] : [];
+          const customPlanMonthlyPriceUsd =
+            requestedPlan === "custom"
+              ? await computeCustomPlanMonthlyPrice(
+                  customModuleIds,
+                  company.customPlanModulePriceOverrides || {},
+                  company.customPlanOverallDiscountUsd || 0,
+                )
+              : null;
+          workspacePlanUpdate = await activatePaidPlanForCompany({
+            companyId: company.companyId,
+            companyName: company.companyName,
+            plan: requestedPlan,
+            billingCycle: company.billingCycle,
+            paidAt,
+            customModuleIds,
+            customPlanMonthlyPriceUsd,
+          });
         }
       }
     } else {
@@ -1809,7 +1796,7 @@ const updateUpgradePaymentStatus = async (req, res, next) => {
     return res.status(200).json({
       message: "Payment status updated successfully",
       company,
-      workspacesUpgraded: workspacePlanUpdate?.modifiedCount || 0,
+      workspacesUpgraded: workspacePlanUpdate?.matchedCount || 0,
     });
   } catch (error) {
     next(error);

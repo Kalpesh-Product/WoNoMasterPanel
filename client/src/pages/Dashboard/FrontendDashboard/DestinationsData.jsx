@@ -1399,8 +1399,8 @@ const DestinationsData = () => {
                     <tr>
                       <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Sr No</th>
                       <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Name</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" || isListingDetail ? "Type" : detailType === "restaurant" ? "Type" : "Category"}</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{isListingDetail ? "Location" : detailType === "event" ? "Month" : "Rating"}</th>
+                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" || isListingDetail ? "Type" : detailType === "restaurant" ? "Type" : detailType === "blog" || detailType === "news" ? "Author" : "Category"}</th>
+                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{isListingDetail ? "Location" : detailType === "event" ? "Month" : detailType === "blog" || detailType === "news" ? "Source" : "Rating"}</th>
                       {detailFourthField && (
                         <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" ? "Venue" : "Address"}</th>
                       )}
@@ -1424,11 +1424,11 @@ const DestinationsData = () => {
                       filteredDetailData.map((item, index) => (
                         <tr key={item._id || item.businessId || `${item.companyId}-${index}`} className="hover:bg-slate-50/50 transition-colors group">
                           <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{index + 1}</td>
-                          <td className="px-5 py-4 align-top font-pmedium text-[#0F172A] text-[13px] truncate max-w-[200px]">{detailNameValue(item)}</td>
+                          <td title={detailNameValue(item)} className="px-5 py-4 align-top font-pmedium text-[#0F172A] text-[13px] truncate max-w-[200px]">{detailNameValue(item)}</td>
                           <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{item[detailSecondaryField] || "-"}</td>
                           <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{detailThirdValue(item)}</td>
                           {detailFourthField && (
-                            <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 truncate max-w-[200px]">{item[detailFourthField] || "-"}</td>
+                            <td title={item[detailFourthField] || "-"} className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 truncate max-w-[200px]">{item[detailFourthField] || "-"}</td>
                           )}
                           <td className="px-5 py-4 align-top text-center">
                             <span className={statusPillClass(item.isActive === false ? "Inactive" : "Active")}>

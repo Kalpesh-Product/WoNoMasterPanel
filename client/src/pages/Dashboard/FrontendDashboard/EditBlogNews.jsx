@@ -40,7 +40,7 @@ const defaultValues = {
 };
 
 const stripGeneratedFields = (payload, { omitStatus = false } = {}) => {
-  const { _id, id, __v, createdAt, updatedAt, isActive, ...rest } = payload;
+  const { _id, id, __v, createdAt, updatedAt, isActive, moderationHistory, ...rest } = payload;
   return omitStatus ? rest : { ...rest, isActive };
 };
 
