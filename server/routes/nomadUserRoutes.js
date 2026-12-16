@@ -5,6 +5,7 @@ router.use(setLogModule("Nomad Signup Leads"));
 
 const {
   getNomadUsers,
+  updateNomadUserAccess,
   getPopularDestinations,
   getDestinationListingAnalytics,
   getDestinationUsers,
@@ -16,6 +17,7 @@ const {
 } = require("../controllers/nomadUserControllers");
 
 router.get("/", getNomadUsers);
+router.patch("/:userId/access", updateNomadUserAccess);
 router.get("/popular-destinations", getPopularDestinations);
 router.get("/popular-destinations/locations", getDestinationLocationBreakdown);
 router.get("/popular-destinations/listings", getDestinationListingAnalytics);
