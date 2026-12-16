@@ -172,6 +172,21 @@ const parseContributorsCsv = (buffer) =>
       .on("error", reject);
   });
 
+// Full names collide across different real people far more often than
+// emails or websites do, so prefer those as the identity key and only fall
+// back to fullName when a row has neither.
+const contributorMatchKey = (fields) => {
+  if (fields.email) return `email:${fields.email.toLowerCase()}`;
+  if (fields.website) return `website:${fields.website.toLowerCase()}`;
+  return `name:${fields.fullName.toLowerCase()}`;
+};
+
+const contributorMatchFilter = (fields, contributionType) => {
+  if (fields.email) return { email: new RegExp(`^${escapeRegex(fields.email)}$`, "i"), contributionType };
+  if (fields.website) return { website: new RegExp(`^${escapeRegex(fields.website)}$`, "i"), contributionType };
+  return { fullName: new RegExp(`^${escapeRegex(fields.fullName)}$`, "i"), contributionType };
+};
+
 const bulkUpsertContributors = async (req, res) => {
   try {
     const { contributionType } = req.body;
@@ -185,11 +200,11 @@ const bulkUpsertContributors = async (req, res) => {
 
     const rows = await parseContributorsCsv(req.file.buffer);
 
-    const existingNames = new Set(
-      (await Contributor.distinct("fullName", { contributionType })).map((name) => name.toLowerCase())
+    const existingKeys = new Set(
+      (await Contributor.find({ contributionType }, "fullName email website").lean()).map(contributorMatchKey)
     );
-    const newRows = rows.filter((row) => !existingNames.has(row.fullName.toLowerCase()));
-    const updatedRows = rows.filter((row) => existingNames.has(row.fullName.toLowerCase()));
+    const newRows = rows.filter((row) => !existingKeys.has(contributorMatchKey(row)));
+    const updatedRows = rows.filter((row) => existingKeys.has(contributorMatchKey(row)));
 
     if (dryRun) {
       return res.status(200).json({
@@ -211,11 +226,11 @@ const bulkUpsertContributors = async (req, res) => {
       try {
         const { rowNumber, ...fields } = row;
         await Contributor.findOneAndUpdate(
-          { fullName: fields.fullName, contributionType },
+          contributorMatchFilter(fields, contributionType),
           { $set: { ...fields, contributionType } },
           { upsert: true }
         );
-        if (existingNames.has(fields.fullName.toLowerCase())) updated += 1;
+        if (existingKeys.has(contributorMatchKey(fields))) updated += 1;
         else inserted += 1;
       } catch (error) {
         errors.push({ row: row.rowNumber, reason: error.message || "Failed to save row" });

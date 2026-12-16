@@ -353,7 +353,11 @@ export default function AllEnquiryTable() {
           {
             key: "status",
             header: "Master Status",
-            render: (lead, index) => (
+            render: (lead, index) => {
+              // Website leads auto-escalate to HostPanel at creation (Nomads sets
+              // status "Closed" + isEscalated true immediately) — no manual step needed.
+              const isWebsiteLead = String(lead.source || "").toLowerCase() === "website";
+              return (
               <select
                 value={getMasterStatus(lead.status)}
                 onChange={(event) =>
@@ -362,9 +366,10 @@ export default function AllEnquiryTable() {
                     status: event.target.value,
                   })
                 }
-                disabled={updateLeadMutation.isPending}
+                disabled={updateLeadMutation.isPending || isWebsiteLead}
+                title={isWebsiteLead ? "Website leads auto-escalate — no manual close needed" : undefined}
                 data-tour={index === 0 ? "lead-master-status-column" : undefined}
-                className={`cursor-pointer rounded-full border border-transparent px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none ${statusToneClass(getMasterStatus(lead.status))}`}
+                className={`cursor-pointer rounded-full border border-transparent px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none ${statusToneClass(getMasterStatus(lead.status))} ${isWebsiteLead ? "cursor-not-allowed opacity-70" : ""}`}
               >
                 {MASTER_STATUSES.map((status) => (
                   <option key={status} value={status}>
@@ -372,7 +377,8 @@ export default function AllEnquiryTable() {
                   </option>
                 ))}
               </select>
-            ),
+              );
+            },
           },
           {
             key: "hostStatus",
@@ -418,6 +424,7 @@ export default function AllEnquiryTable() {
         actions={(lead, index) => {
           const masterStatus = getMasterStatus(lead.status);
           const canEscalate = masterStatus === "Closed" && lead.isEscalated !== true;
+          const isWebsiteLead = String(lead.source || "").toLowerCase() === "website";
           const isEscalating = escalatingLeadId === lead._id;
           const isSending = sendingPaymentLeadId === lead._id;
           const paymentInfo = getPaymentInfo(lead);
@@ -459,14 +466,17 @@ export default function AllEnquiryTable() {
                 disabled={
                   lead.isEscalated === true ||
                   !canEscalate ||
-                  escalateLeadMutation.isPending
+                  escalateLeadMutation.isPending ||
+                  isWebsiteLead
                 }
                 title={
                   lead.isEscalated
                     ? "Already escalated"
-                    : canEscalate
-                      ? "Escalate to HostPanel"
-                      : "Close the Master lead before escalating"
+                    : isWebsiteLead
+                      ? "Website leads auto-escalate — no manual step needed"
+                      : canEscalate
+                        ? "Escalate to HostPanel"
+                        : "Close the Master lead before escalating"
                 }
                 onClick={() => {
                   setEscalatingLeadId(lead._id);
@@ -475,7 +485,7 @@ export default function AllEnquiryTable() {
                 className={`rounded-lg px-2.5 py-2 text-[10px] font-pmedium transition ${
                   lead.isEscalated
                     ? "bg-emerald-50 text-emerald-700"
-                    : canEscalate
+                    : canEscalate && !isWebsiteLead
                       ? "bg-blue-600 text-white hover:bg-blue-700"
                       : "cursor-not-allowed bg-slate-100 text-slate-400"
                 }`}

@@ -117,6 +117,14 @@ const MODULE_GROUPS = [
           { id: "finance-budget", label: "Finance & Budget" },
           { id: "billing-payments", label: "Billing & Payments" },
           { id: "accounting", label: "Accounting" },
+          // Custom-plan-only finance add-ons — kept in sync with HostPanel's
+          // workspaceModuleCatalog.ts finance-department tabs.
+          { id: "landlord-payables", label: "Landlord Payables" },
+          { id: "statutory-payments", label: "Statutory Payments" },
+          { id: "cashflow", label: "Cashflow & Calendar" },
+          { id: "vendors", label: "Vendors & Payables" },
+          { id: "client-invoices", label: "Client Invoices" },
+          { id: "insights", label: "Finance Insights" },
         ],
       },
       {
