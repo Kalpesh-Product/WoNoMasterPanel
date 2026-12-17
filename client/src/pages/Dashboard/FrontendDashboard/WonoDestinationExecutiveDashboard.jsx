@@ -369,6 +369,8 @@ const WonoDestinationExecutiveDashboard = () => {
                   <table className="w-full min-w-[2150px] text-left">
                     <thead className="sticky top-0 z-30 border-b border-slate-100 bg-slate-50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
                       <tr>
+                        <th className="whitespace-nowrap px-4 py-3">Sr No</th>
+                        <th className="whitespace-nowrap px-4 py-3">Rank</th>
                         <th className="whitespace-nowrap px-4 py-3">Business</th>
                         <th className="whitespace-nowrap px-4 py-3">Category</th>
                         <th className="whitespace-nowrap px-4 py-3 text-right">Score</th>
@@ -387,7 +389,8 @@ const WonoDestinationExecutiveDashboard = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100/80">
-                      {visibleLeads.map((lead) => {
+                      {visibleLeads.map((lead, index) => {
+                        const rank = (data?.priorityLeads || data?.topLeads || []).findIndex((row) => row._id === lead._id) + 1;
                         const leadStatus = fieldOverrides[lead._id]?.status || lead.status || "New";
                         const leadBusinessStatus = fieldOverrides[lead._id]?.businessStatus || lead.businessStatus || "Active";
                         const leadNextAction = fieldOverrides[lead._id]?.nextAction || String(lead.nextAction || "PENDING").trim();
@@ -395,6 +398,8 @@ const WonoDestinationExecutiveDashboard = () => {
                         const isSavingField = (field) => isUpdatingField && updatingField?.id === lead._id && updatingField?.field === field;
                         return (
                         <tr key={lead._id} className="group transition-colors hover:bg-blue-50/30">
+                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{index + 1}</td>
+                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-400">{String(rank).padStart(2, "0")}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-900">{lead.businessName}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{lead.category}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-right text-slate-900">{number.format(lead.scoring?.finalScore)}</td>

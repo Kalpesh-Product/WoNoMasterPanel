@@ -283,6 +283,7 @@ const WonoDestinationCategoryDashboard = () => {
                   <table className="w-full min-w-[2150px] text-left">
                     <thead className="sticky top-0 z-30 border-b border-slate-100 bg-slate-50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
                       <tr>
+                        <th className="whitespace-nowrap px-4 py-3">Sr No</th>
                         <th className="whitespace-nowrap px-4 py-3">Rank</th>
                         <th className="whitespace-nowrap px-4 py-3">Business Name</th>
                         <th className="whitespace-nowrap px-4 py-3">Category</th>
@@ -302,7 +303,7 @@ const WonoDestinationCategoryDashboard = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100/80">
-                      {visibleItems.map((item) => {
+                      {visibleItems.map((item, index) => {
                         const rank = data.items.findIndex((row) => row._id === item._id) + 1;
                         const itemStatus = fieldOverrides[item._id]?.status || item.status || "New";
                         const itemBusinessStatus = fieldOverrides[item._id]?.businessStatus || item.businessStatus || "Active";
@@ -311,6 +312,7 @@ const WonoDestinationCategoryDashboard = () => {
                         const isSavingField = (field) => isUpdatingField && updatingField?.id === item._id && updatingField?.field === field;
                         return (
                         <tr key={item._id} className="group transition-colors hover:bg-blue-50/30">
+                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{index + 1}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-400">{String(rank).padStart(2, "0")}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-900">{item.businessName}</td>
                           <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{item.category}</td>
