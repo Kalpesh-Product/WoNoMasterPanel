@@ -118,6 +118,19 @@ const planPaymentLinkSchema = new mongoose.Schema(
       trim: true,
       default: "usd",
     },
+    // What the customer actually saw/paid, from Stripe's Adaptive Pricing
+    // (session.presentment_details) — null when they paid in our own USD
+    // integration currency (amount/currency above already cover that case).
+    presentmentAmount: {
+      type: Number,
+      default: null,
+    },
+    presentmentCurrency: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
+    },
     // The billing cycle this specific payment covers: monthly renews every
     // calendar month at the monthly rate; annual charges the (discounted)
     // monthly-equivalent rate × 12 upfront and covers a 12-month period.

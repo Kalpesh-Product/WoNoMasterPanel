@@ -538,7 +538,7 @@ const getHostCompanyPlanHistory = async (req, res, next) => {
     const history = await PlanPaymentLink.find({ companyId })
       .sort({ createdAt: -1 })
       .select(
-        "plan previousPlan changeType customModuleIds billingCycle amount currency status paidAt periodStart periodEnd hostedInvoiceUrl invoicePdfUrl createdAt",
+        "plan previousPlan changeType customModuleIds billingCycle amount currency presentmentAmount presentmentCurrency status paidAt periodStart periodEnd hostedInvoiceUrl invoicePdfUrl createdAt",
       )
       .lean();
     return res.status(200).json({ history });
@@ -710,6 +710,11 @@ const getPublicPlanPaymentStatus = async (req, res, next) => {
       changeType: link.changeType,
       amount: link.amount,
       currency: link.currency,
+      // Set only when Stripe's Adaptive Pricing localized this charge —
+      // the actual amount/currency the customer saw and paid, vs. amount/
+      // currency above (our own USD integration price).
+      presentmentAmount: link.presentmentAmount ?? null,
+      presentmentCurrency: link.presentmentCurrency ?? null,
       paidAt: confirmed ? link.paidAt : null,
       periodEnd: confirmed ? link.periodEnd : null,
       hostedInvoiceUrl: confirmed ? link.hostedInvoiceUrl || null : null,
@@ -767,9 +772,28 @@ const handlePlanPaymentWebhookEvent = async (session) => {
     periodEnd = end;
   }
 
+  // Set whenever Stripe's (always-on for Payment Links) Adaptive Pricing
+  // localized this charge — null when the customer paid in our own USD
+  // integration currency. Stripe reports presentment_amount in minor units
+  // (cents), same as amount_total elsewhere, so /100 to match `amount`
+  // above, which is a plain decimal.
+  const presentmentAmount =
+    session.presentment_details?.presentment_amount != null
+      ? session.presentment_details.presentment_amount / 100
+      : null;
+  const presentmentCurrency = session.presentment_details?.presentment_currency ?? null;
+
   let claimed = await PlanPaymentLink.findOneAndUpdate(
     { _id: link._id },
-    { stripeInvoiceId, invoicePdfUrl, hostedInvoiceUrl, periodStart, periodEnd },
+    {
+      stripeInvoiceId,
+      invoicePdfUrl,
+      hostedInvoiceUrl,
+      periodStart,
+      periodEnd,
+      presentmentAmount,
+      presentmentCurrency,
+    },
     { new: true },
   );
 
@@ -838,7 +862,9 @@ const getHostPanelPlanInvoices = async (req, res, next) => {
     const { companyId } = req.params;
     const links = await PlanPaymentLink.find({ companyId, status: "paid" })
       .sort({ paidAt: -1 })
-      .select("plan amount currency paidAt hostedInvoiceUrl invoicePdfUrl changeType periodStart periodEnd")
+      .select(
+        "plan amount currency presentmentAmount presentmentCurrency paidAt hostedInvoiceUrl invoicePdfUrl changeType periodStart periodEnd",
+      )
       .lean();
     return res.status(200).json({ invoices: links });
   } catch (error) {
@@ -1037,6 +1063,27 @@ const handleSubscriptionInvoicePaid = async (invoice) => {
   await leadCompany.save();
 
   const amount = (invoice.amount_paid || 0) / 100;
+
+  // Adaptive Pricing's localized amount lives on the PaymentIntent, not the
+  // Invoice itself — best-effort, same as the invoice-PDF lookups elsewhere
+  // in this file: never block recording the renewal over it.
+  let presentmentAmount = null;
+  let presentmentCurrency = null;
+  if (invoice.payment_intent) {
+    try {
+      const paymentIntent = await stripe.paymentIntents.retrieve(invoice.payment_intent);
+      // presentment_amount is in minor units (cents) — /100 to match `amount`
+      // above, which is a plain decimal.
+      presentmentAmount =
+        paymentIntent.presentment_details?.presentment_amount != null
+          ? paymentIntent.presentment_details.presentment_amount / 100
+          : null;
+      presentmentCurrency = paymentIntent.presentment_details?.presentment_currency ?? null;
+    } catch (error) {
+      console.error("Failed to retrieve PaymentIntent for renewal presentment details:", error.message);
+    }
+  }
+
   await PlanPaymentLink.create({
     companyId: leadCompany.companyId,
     workspaceId: workspace?._id || null,
@@ -1050,6 +1097,8 @@ const handleSubscriptionInvoicePaid = async (invoice) => {
     billingCycle: "monthly",
     amount,
     currency: invoice.currency || "usd",
+    presentmentAmount,
+    presentmentCurrency,
     periodStart,
     periodEnd,
     stripeSubscriptionId: subscriptionId,
@@ -1199,12 +1248,27 @@ const handleSubscriptionPaymentFailed = async (invoice) => {
   const subscriptionId = invoice.subscription;
   if (!subscriptionId) return;
 
+  // Stripe only attempts this charge once the no-charge trial window is
+  // over (trial end, or any later renewal) — so isTrialActive must drop
+  // the moment a charge is attempted, success or failure, same as a
+  // successful charge already does in handleSubscriptionInvoicePaid.
+  // Previously only subscriptionStatus flipped here, leaving isTrialActive
+  // stuck true (and the host's own dashboard still showing "on trial")
+  // until the next day's planExpiryDowngrade.js cron caught up.
   const leadCompany = await HostLeadCompany.findOneAndUpdate(
     { stripeSubscriptionId: subscriptionId },
-    { $set: { subscriptionStatus: "past_due" } },
+    { $set: { subscriptionStatus: "past_due", isTrialActive: false } },
     { new: true },
   );
   if (!leadCompany) return;
+
+  const workspace = await resolveWorkspaceForCompany({
+    companyId: leadCompany.companyId,
+    companyName: leadCompany.companyName,
+  });
+  if (workspace?.isTrialing) {
+    await Workspace.updateOne({ _id: workspace._id }, { $set: { isTrialing: false } });
+  }
 
   let billingPortalUrl = null;
   try {

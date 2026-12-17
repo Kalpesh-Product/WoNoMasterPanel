@@ -1402,6 +1402,13 @@ const startTrialCheckout = async (req, res, next) => {
     const sessionParams = {
       mode: "subscription",
       customer: stripeCustomerId,
+      // Lets a host pay in their own local currency — Stripe detects it at
+      // checkout and converts from our USD price in real time; the
+      // integration currency/amount we charge stays USD either way. Already
+      // on by default for this account, but set it explicitly so the
+      // behavior doesn't silently depend on a Dashboard toggle no one here
+      // remembers exists.
+      adaptive_pricing: { enabled: true },
       line_items: [
         {
           price_data: {

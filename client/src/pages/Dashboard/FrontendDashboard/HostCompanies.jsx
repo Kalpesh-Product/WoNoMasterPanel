@@ -65,26 +65,73 @@ const FILTER_CLASS = (active) =>
             : "border-slate-200/60 text-slate-600"
     }`;
 
-// Reads the real, staff-configurable trial length from the dates actually
-// stored on this company rather than a hardcoded day count, so it stays
-// correct even after Plan Pricing settings' trial duration changes.
-const trialDayCountLabel = (company) => {
-    const start = new Date(company?.trialStartAt);
-    const end = new Date(company?.trialEndAt);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "Free Trial";
-    const days = Math.round((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
-    return days > 0 ? `${days} Day Trial` : "Free Trial";
+// Subscription state, most specific first. A failed renewal/trial-end
+// charge is checked before isTrialActive on purpose: Stripe only attempts
+// that charge once the free trial window is already over, but a stale
+// isTrialActive (see handleSubscriptionPaymentFailed) could otherwise still
+// read true for a while and make a failed payment look like an ongoing trial.
+// Always resolves to one of exactly 5 states — which plan tier (Basic/
+// Professional/Custom) is a separate concern, shown in its own Plan column.
+const getCurrentSubscriptionLabel = (company) => {
+    const status = String(company?.subscriptionStatus || "").trim().toLowerCase();
+
+    if (status === "past_due") return "Payment Failed";
+
+    // The Days Left column already shows this trial's remaining/total days
+    // (Workspace.planStartDate/planExpiryDate are set to the trial's own
+    // start/end while it's running) — no need to duplicate that math here.
+    if (company?.isTrialActive) return "Trial Active";
+
+    // The nightly downgrade cron (planExpiryDowngrade.js) clears
+    // subscriptionStatus back to "" only when a trial lapsed without ever
+    // reaching a real charge attempt (a failed attempt instead leaves
+    // subscriptionStatus "past_due", caught above). So an empty status on
+    // an already-downgraded, trial-having company means "the trial lapsed",
+    // not "never tried a plan".
+    if (company?.planStatus === "expired_downgraded" && company?.hasUsedTrial && !status) {
+        return "Trial Expired";
+    }
+
+    if (status === "canceled") return "Inactive";
+    if (status === "active" || status === "canceling" || status === "trialing") return "Active";
+
+    return "Inactive";
 };
 
-const getCurrentSubscriptionLabel = (company) => {
-    if (company?.isTrialActive) return trialDayCountLabel(company);
-    if (String(company?.subscriptionStatus || "").trim()) {
-        return formatLabel(company.subscriptionStatus);
-    }
-    if (String(company?.plan || "").trim()) {
-        return formatLabel(company.plan);
-    }
-    return "Not Assigned";
+// Which tier is actually in effect right now — selectedPlan already prefers
+// the live Workspace value (see getHostLeadCompanies), so it reflects a
+// downgrade immediately, unlike the original signup-time `plan` field.
+const getCurrentPlanLabel = (company) => {
+    const planKey = String(company?.selectedPlan || company?.plan || "").trim().toLowerCase();
+    if (!planKey) return "Not Assigned";
+    return PLAN_LABELS[planKey] || formatLabel(planKey);
+};
+
+// "7 / 30 days" — same remaining-over-total convention CompanyVerified.jsx
+// uses for a verification badge's days left.
+const daysLeftLabel = (company) => {
+    const end = company?.planExpiryDate ? new Date(company.planExpiryDate) : null;
+    if (!end || Number.isNaN(end.getTime())) return "--";
+    const remaining = Math.max(
+        0,
+        Math.ceil((end.getTime() - Date.now()) / (24 * 60 * 60 * 1000)),
+    );
+    const start = company?.planStartDate ? new Date(company.planStartDate) : null;
+    if (!start || Number.isNaN(start.getTime())) return `${remaining} days`;
+    const total = Math.max(
+        1,
+        Math.round((end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000)),
+    );
+    return `${remaining} / ${total} days`;
+};
+
+const daysLeftClass = (company) => {
+    const end = company?.planExpiryDate ? new Date(company.planExpiryDate) : null;
+    if (!end || Number.isNaN(end.getTime())) return "text-slate-400";
+    const remaining = (end.getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+    if (remaining <= 0) return "text-rose-600";
+    if (remaining <= 7) return "text-amber-600";
+    return "text-slate-600";
 };
 
 const getCompanyInitials = (value) =>
@@ -124,11 +171,18 @@ const getVerticals = (company) => {
 };
 
 // Compact chips, wrapping two or three per line inside a narrow column.
+// Beyond VISIBLE_COUNT, a "+N more" toggle expands the rest in place, and
+// collapses back with "Show less" so one long vertical list doesn't blow up
+// every row's height by default.
+const VERTICAL_CHIPS_VISIBLE_COUNT = 2;
 const VerticalChips = ({ values }) => {
+    const [expanded, setExpanded] = useState(false);
     if (!values.length) return <span className="text-slate-400">-</span>;
+    const visible = expanded ? values : values.slice(0, VERTICAL_CHIPS_VISIBLE_COUNT);
+    const hiddenCount = values.length - VERTICAL_CHIPS_VISIBLE_COUNT;
     return (
         <div className="flex max-w-[170px] flex-wrap gap-1">
-            {values.map((value) => (
+            {visible.map((value) => (
                 <span
                     key={value}
                     className="whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-pmedium capitalize text-slate-600"
@@ -137,6 +191,15 @@ const VerticalChips = ({ values }) => {
                     {formatLabel(value)}
                 </span>
             ))}
+            {hiddenCount > 0 && (
+                <button
+                    type="button"
+                    onClick={() => setExpanded((prev) => !prev)}
+                    className="whitespace-nowrap rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-pmedium text-blue-600 hover:bg-blue-100"
+                >
+                    {expanded ? "Show less" : `+${hiddenCount} more`}
+                </button>
+            )}
         </div>
     );
 };
@@ -426,7 +489,7 @@ const HostCompanies = () => {
                     <DataTable
                         rows={filteredCompanies}
                         rowKey={(company) => company.companyId || company._id}
-                        minWidth={1180}
+                        minWidth={1420}
                         searchValue={searchQuery}
                         onSearchChange={setSearchQuery}
                         searchPlaceholder="Search company, industry, city, POC..."
@@ -562,6 +625,16 @@ const HostCompanies = () => {
                                 ),
                             },
                             {
+                                key: "plan",
+                                header: "Plan",
+                                minWidth: 140,
+                                render: (company) => (
+                                    <span className="whitespace-nowrap font-pmedium text-slate-700">
+                                        {getCurrentPlanLabel(company)}
+                                    </span>
+                                ),
+                            },
+                            {
                                 key: "planWindow",
                                 header: "Plan Period",
                                 minWidth: 190,
@@ -572,6 +645,16 @@ const HostCompanies = () => {
                                             {formatDate(company.planStartDate)} — {formatDate(company.planExpiryDate)}
                                         </span>
                                     </div>
+                                ),
+                            },
+                            {
+                                key: "daysLeft",
+                                header: "Days Left",
+                                minWidth: 100,
+                                render: (company) => (
+                                    <span className={`whitespace-nowrap font-pmedium ${daysLeftClass(company)}`}>
+                                        {daysLeftLabel(company)}
+                                    </span>
                                 ),
                             },
                             {
@@ -711,7 +794,13 @@ const HostCompanies = () => {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50/60 p-4 rounded-2xl border border-slate-100">
                                     <div>
                                         <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Plan</p>
-                                        <p className="text-[12px] font-pmedium text-slate-900"><span className={statusPillClass(getCurrentSubscriptionLabel(selectedCompany))}>{formatLabel(selectedCompany?.plan || "not assigned")}</span></p>
+                                        <p className="text-[12px] font-pmedium text-slate-900">{getCurrentPlanLabel(selectedCompany)}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Subscription</p>
+                                        <p className="text-[12px] font-pmedium text-slate-900">
+                                            <span className={statusPillClass(getCurrentSubscriptionLabel(selectedCompany))}>{getCurrentSubscriptionLabel(selectedCompany)}</span>
+                                        </p>
                                     </div>
                                     <div>
                                         <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Status</p>
@@ -748,7 +837,7 @@ const HostCompanies = () => {
                                         <p className="text-[12px] font-pmedium text-slate-900">{formatDateTime(selectedCompany?.trialEndAt)}</p>
                                     </div>
                                     <div>
-                                        <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Subscription Status</p>
+                                        <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Raw Status (Stripe)</p>
                                         <p className="text-[12px] font-pmedium text-slate-900">{formatLabel(selectedCompany?.subscriptionStatus || "-")}</p>
                                     </div>
                                     {selectedCompany?.comment && (
