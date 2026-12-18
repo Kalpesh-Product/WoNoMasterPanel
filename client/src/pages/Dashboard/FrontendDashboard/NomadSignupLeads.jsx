@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { DateRange } from "react-date-range";
 import { toast } from "sonner";
 import {
@@ -11,6 +11,7 @@ import {
   Loader2,
   MapPin,
   Phone,
+  Power,
   Search,
   Star,
   Target,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
+import { queryClient } from "../../../main";
 import { statusPillClass } from "../../../lib/status-pill";
 
 const formatDate = (value) => {
@@ -298,6 +300,20 @@ const NomadSignupLeads = () => {
     },
   });
 
+  // Testing-phase toggle for Destination Comparison — remove the gate once
+  // the feature is verified and made public to every nomad user.
+  const { mutate: toggleComparisonAccess, variables: togglingVariables, isPending: isToggling } = useMutation({
+    mutationFn: async ({ userId, hasDestinationComparisonAccess }) =>
+      (await axiosPrivate.patch(`/api/nomad-users/${userId}/access`, { hasDestinationComparisonAccess })).data,
+    onSuccess: () => {
+      toast.success("Destination Comparison access updated");
+      queryClient.invalidateQueries({ queryKey: ["nomadSignupLeads"] });
+    },
+    onError: (error) => {
+      toast.error(error?.response?.data?.message || "Failed to update access");
+    },
+  });
+
   const counts = useMemo(() => {
     const today = new Date();
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -513,16 +529,17 @@ const NomadSignupLeads = () => {
               </div>
             ) : (
               <div className="overflow-x-auto flex-1">
-                <table className="w-full text-left table-fixed min-w-[1100px]">
+                <table className="w-full text-left table-fixed min-w-[1250px]">
                   <colgroup>
-                    <col className="w-[17%]" />
-                    <col className="w-[15%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[9%]" />
-                    <col className="w-[9%]" />
+                    <col className="w-[16%]" />
                     <col className="w-[13%]" />
-                    <col className="w-[17%]" />
+                    <col className="w-[9%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[8%]" />
+                    <col className="w-[12%]" />
+                    <col className="w-[11%]" />
+                    <col className="w-[15%]" />
                   </colgroup>
                   <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
                     <tr>
@@ -533,6 +550,7 @@ const NomadSignupLeads = () => {
                       <th className="px-5 py-4 text-center">Favorites</th>
                       <th className="px-5 py-4 text-center">Likes</th>
                       <th className="px-5 py-4">Account Created</th>
+                      <th className="px-5 py-4 text-center">Destination Comparison</th>
                       <th className="px-5 py-4 text-center">Action</th>
                     </tr>
                   </thead>
@@ -579,6 +597,32 @@ const NomadSignupLeads = () => {
                             <CalendarDays size={11} className="text-slate-400 shrink-0" />
                             {formatDateOnly(lead.createdAt)}
                           </span>
+                        </td>
+                        <td className="px-5 py-4 text-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              toggleComparisonAccess({
+                                userId: lead._id,
+                                hasDestinationComparisonAccess: !lead.hasDestinationComparisonAccess,
+                              })
+                            }
+                            disabled={isToggling && togglingVariables?.userId === lead._id}
+                            aria-pressed={Boolean(lead.hasDestinationComparisonAccess)}
+                            title={
+                              lead.hasDestinationComparisonAccess
+                                ? "Revoke Destination Comparison access"
+                                : "Grant Destination Comparison access"
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition disabled:opacity-50 ${
+                              lead.hasDestinationComparisonAccess
+                                ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                                : "bg-rose-100 text-rose-700 hover:bg-rose-200"
+                            }`}
+                          >
+                            <Power size={11} strokeWidth={2.5} />
+                            {lead.hasDestinationComparisonAccess ? "Enabled" : "Disabled"}
+                          </button>
                         </td>
                         <td className="px-5 py-4 text-center">
                           <div className="flex items-center justify-center gap-1.5">

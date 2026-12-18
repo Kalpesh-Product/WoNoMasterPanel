@@ -30,6 +30,21 @@ const getNomadUsers = async (req, res) => {
   }
 };
 
+// Testing-phase toggle for the Destination Comparison feature — staff flip
+// this per nomad user until it's verified and made public there.
+const updateNomadUserAccess = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const { hasDestinationComparisonAccess } = req.body;
+    const response = await nomadsAdminClient.patch(`/${userId}/access`, {
+      hasDestinationComparisonAccess,
+    });
+    return res.status(200).json(response.data);
+  } catch (error) {
+    return forwardNomadsError(res, error, "Failed to update nomad user access");
+  }
+};
+
 const getPopularDestinations = async (req, res) => {
   try {
     const { from, to, limit } = req.query;
@@ -200,6 +215,7 @@ const exportNomadUserActivity = async (req, res, next) => {
 
 module.exports = {
   getNomadUsers,
+  updateNomadUserAccess,
   getPopularDestinations,
   getDestinationListingAnalytics,
   getDestinationUsers,
