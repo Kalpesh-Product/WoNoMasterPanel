@@ -1,40 +1,22 @@
 import PageFrame from "../../../../components/Pages/PageFrame";
 import PrimaryButton from "../../../../components/PrimaryButton";
+import DataTable from "../../../../components/Tables/DataTable";
 
 const FrontendWebsiteIssueReports = () => {
-  const websiteIssueReportsColumn = [
-    { field: "id", headerName: "Sr No", width: 100 },
-    { field: "dueBy", headerName: "Due By" },
-    { field: "clientName", headerName: "Client Name" },
-    { field: "issue", headerName: "Issue" },
-    { field: "department", headerName: "Department" },
-    { field: "status", headerName: "Status" },
+  const columns = [
+    { key: "id", header: "Sr No" },
+    { key: "dueBy", header: "Due By" },
+    { key: "clientName", header: "Client Name" },
+    { key: "issue", header: "Issue" },
+    { key: "department", header: "Department" },
+    { key: "status", header: "Status" },
     {
-      field: "priority",
-      headerName: "Priority",
-      cellRenderer: (params) => {
-        const priority = params.value.toLowerCase();
-        let colorClass = "";
-        if (priority === "low") colorClass = "bg-green-500";
-        else if (priority === "medium") colorClass = "bg-yellow-500";
-        else if (priority === "high") colorClass = "bg-red-500";
-        return (
-          <div className="flex items-center">
-            <span className={`w-2 h-2 rounded-full ${colorClass} mr-2`}></span>
-            <span>{params.value}</span>
-          </div>
-        );
-      },
-    },
-    {
-      field: "action",
-      headerName: "Action",
-      cellRenderer: (params) => (
-        <div className="p-2">
-          <PrimaryButton
-            title="View Details"
-            handleSubmit={() => ("View Details clicked for id", params.data.id)}
-          />
+      key: "priority",
+      header: "Priority",
+      render: (row) => (
+        <div className="flex items-center">
+          <span className={`w-2 h-2 rounded-full mr-2 ${row.priority === "Low" ? "bg-green-500" : row.priority === "Medium" ? "bg-yellow-500" : "bg-red-500"}`}></span>
+          {row.priority}
         </div>
       ),
     },
@@ -59,47 +41,14 @@ const FrontendWebsiteIssueReports = () => {
   return (
     <div className="flex flex-col gap-8">
       <PageFrame>
-        <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-          <div className="px-5 py-4 border-b border-slate-100/60">
-            <h3 className="text-sm font-pmedium text-slate-900">Website Issue Reports</h3>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                <tr>
-                  {websiteIssueReportsColumn.filter(c => c.headerName).map((col) => (
-                    <th key={col.field} className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{col.headerName}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 ? (
-                  <tr><td colSpan={websiteIssueReportsColumn.length} className="text-center py-10 text-slate-400 font-pmedium">No data</td></tr>
-                ) : (
-                  rows.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.id}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.dueBy}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.clientName}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.issue}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.department}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.status}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">
-                        <div className="flex items-center">
-                          <span className={`w-2 h-2 rounded-full mr-2 ${row.priority === "Low" ? "bg-green-500" : row.priority === "Medium" ? "bg-yellow-500" : "bg-red-500"}`}></span>
-                          {row.priority}
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <PrimaryButton title="View Details" handleSubmit={() => {}} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <h3 className="mb-3 text-sm font-pmedium text-slate-900">Website Issue Reports</h3>
+        <DataTable
+          rows={rows}
+          rowKey={(row) => row.id}
+          columns={columns}
+          emptyText="No data"
+          actions={() => <PrimaryButton title="View Details" handleSubmit={() => {}} />}
+        />
       </PageFrame>
     </div>
   );

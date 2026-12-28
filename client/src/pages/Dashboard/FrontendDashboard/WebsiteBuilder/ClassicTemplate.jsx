@@ -2799,7 +2799,7 @@ const ClassicTemplate = () => {
     className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-slate-50 text-2xl text-slate-700 shadow-sm"
     aria-label="Close review form"
   >
-                â€º
+                ×
               </button>
             </div>
 

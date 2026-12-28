@@ -7,7 +7,6 @@ import {
   Globe2,
   Pencil,
   Plane,
-  Search,
   ShieldCheck,
   TicketCheck,
   X,
@@ -22,6 +21,7 @@ import {
   getCountryMeta,
   isSameCountry,
 } from "../../../utils/visaCountryMeta";
+import DataTable from "../../../components/Tables/DataTable";
 
 const CONTINENT_OPTIONS = ["Europe", "Asia", "Africa", "Americas", "Oceania"];
 
@@ -380,9 +380,23 @@ const VisaCountriesV2 = () => {
                 />
               </div>
 
-              <section className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-                <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col gap-3 bg-slate-50/50">
-                  <div className="flex flex-wrap items-center gap-3">
+              <DataTable
+                rows={filteredRows}
+                rowKey={(row) => row.id}
+                minWidth={820}
+                loading={isLoading}
+                emptyText={
+                  isRulesError
+                    ? `Could not load visa rules for ${selectedPassport}. Please verify Visa Rules API connectivity.`
+                    : "No countries match the active filters."
+                }
+                tableProps={{ "data-tour": "visa-countries-v2-table" }}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Search country, continent, requirement..."
+                searchWrapperProps={{ "data-tour": "visa-countries-v2-search" }}
+                filters={
+                  <>
                     <select
                       value={continent}
                       onChange={(event) => setContinent(event.target.value)}
@@ -409,113 +423,69 @@ const VisaCountriesV2 = () => {
                         </option>
                       ))}
                     </select>
-                    <div className="relative flex-1 min-w-[200px] max-w-sm" data-tour="visa-countries-v2-search">
-                      <Search
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                        size={15}
-                      />
-                      <input
-                        type="text"
-                        placeholder="Search country, continent, requirement..."
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-pmedium text-[#0F172A] outline-none focus:border-[#2563EB] placeholder:text-slate-400"
-                      />
-                    </div>
-                    <span className="ml-auto text-[10px] font-pmedium uppercase tracking-widest text-slate-400">
+                    <span className="whitespace-nowrap text-[10px] font-pmedium uppercase tracking-widest text-slate-400">
                       {filteredRows.length} of {rows.length} rules
                     </span>
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto flex-1" data-tour="visa-countries-v2-table">
-                  {isLoading ? (
-                    <div className="p-6 space-y-4">
-                      {Array.from({ length: 8 }).map((_, index) => (
-                        <div key={index} className="flex items-center gap-4 animate-pulse">
-                          <div className="h-3 bg-slate-200 rounded-full w-8" />
-                          <div className="h-3 bg-slate-200 rounded-full w-40" />
-                          <div className="h-3 bg-slate-200 rounded-full w-24" />
-                          <div className="h-8 bg-slate-200 rounded-lg w-16 ml-auto" />
-                        </div>
-                      ))}
-                    </div>
-                  ) : isRulesError ? (
-                    <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-                      <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-400">
-                        <X size={28} />
+                  </>
+                }
+                columns={[
+                  {
+                    key: "srNo",
+                    header: "Sr No",
+                    render: (row) => (
+                      <div className="text-[11px] text-slate-500">
+                        {row.srNo}
                       </div>
-                      <p className="text-red-500 font-semibold font-pmedium">
-                        Could not load visa rules for {selectedPassport}.
-                      </p>
-                      <p className="text-xs text-slate-400 mt-1">
-                        Please verify Visa Rules API connectivity.
-                      </p>
-                    </div>
-                  ) : (
-                    <table className="w-full min-w-[820px] text-left">
-                      <thead className="border-b border-slate-100 bg-white text-[10px] font-pmedium uppercase tracking-widest text-slate-400">
-                        <tr>
-                          <th className="px-5 py-3">Sr No</th>
-                          <th className="px-5 py-3">Country</th>
-                          <th className="px-5 py-3">Continent</th>
-                          <th className="px-5 py-3 text-center">Visa Type</th>
-                          <th className="px-5 py-3 text-right">Stay Duration (Days)</th>
-                          <th className="px-5 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredRows.length === 0 ? (
-                          <tr>
-                            <td
-                              colSpan={6}
-                              className="px-5 py-20 text-center text-[12px] font-pmedium text-slate-400"
-                            >
-                              No countries match the active filters.
-                            </td>
-                          </tr>
-                        ) : (
-                          filteredRows.map((row) => (
-                            <tr
-                              key={row.id}
-                              className="transition-colors hover:bg-slate-50/70"
-                            >
-                              <td className="px-5 py-3.5 text-[11px] font-pmedium text-slate-500">
-                                {row.srNo}
-                              </td>
-                              <td className="px-5 py-3.5 font-pmedium text-[#0F172A]">
-                                <span className="mr-1.5">{row.flag}</span>
-                                {row.country || "-"}
-                              </td>
-                              <td className="px-5 py-3.5 font-pmedium text-slate-600">
-                                {row.continent || "-"}
-                              </td>
-                              <td className="px-5 py-3.5 text-center">
-                                <span className={visaPillClass(row.requirement)}>
-                                  {row.requirement || "unknown"}
-                                </span>
-                              </td>
-                              <td className="px-5 py-3.5 text-center font-pmedium text-slate-900">
-                                {row.durationDays ?? "-"}
-                              </td>
-                              <td className="px-5 py-3.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEdit(row)}
-                                  data-tour={row.srNo === 1 ? "visa-countries-v2-action-edit" : undefined}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
-                                >
-                                  <Pencil size={11} /> Edit
-                                </button>
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </section>
+                    ),
+                  },
+                  {
+                    key: "country",
+                    header: "Country",
+                    render: (row) => (
+                      <div className="text-[#0F172A]">
+                        <span className="mr-1.5">{row.flag}</span>
+                        {row.country || "-"}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "continent",
+                    header: "Continent",
+                    render: (row) => row.continent || "-",
+                  },
+                  {
+                    key: "visaType",
+                    header: "Visa Type",
+                    align: "center",
+                    render: (row) => (
+                      <span className={visaPillClass(row.requirement)}>
+                        {row.requirement || "unknown"}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "stayDurationDays",
+                    header: "Stay Duration (Days)",
+                    align: "center",
+                    render: (row) => (
+                      <div className="text-slate-900">
+                        {row.durationDays ?? "-"}
+                      </div>
+                    ),
+                  },
+                ]}
+                actionsHeader="Actions"
+                actions={(row) => (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(row)}
+                    data-tour={row.srNo === 1 ? "visa-countries-v2-action-edit" : undefined}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
+                  >
+                    <Pencil size={11} /> Edit
+                  </button>
+                )}
+              />
             </>
           )}
         </div>

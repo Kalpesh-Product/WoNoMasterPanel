@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import {
   BarChart3,
   MapPin,
-  Search,
   Layers3,
   Globe2,
   Eye,
@@ -28,6 +27,7 @@ import {
   getDestinationContinentMeta,
   getDestinationPriorityClasses,
 } from "./wonoDestinationAnalyticsTheme";
+import DataTable from "../../../components/Tables/DataTable";
 
 const priorityStyle = {
   P1: getDestinationPriorityClasses("P1"),
@@ -582,183 +582,186 @@ const WonoDestinationAnalytics = () => {
 
               <ScoringModelGuide prioritySummary={summary?.prioritySummary} />
 
-              <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
-                <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-4 lg:flex-row lg:items-center">
-                  <div data-tour="destination-ranking-search" className="relative flex-1">
-                    <Search
-                      size={15}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                    />
-                    <input
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search destination, country or continent"
-                      className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-xs font-pmedium text-slate-900 outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
-                    />
-                  </div>
-                  <select
-                    data-tour="destination-ranking-priority-filter"
-                    value={priority}
-                    onChange={(event) => setPriority(event.target.value)}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-pmedium text-slate-700 outline-none focus:border-[#2563EB]"
-                  >
-                    <option value="">All priorities</option>
-                    {(data?.filterOptions?.priorities || []).map((item) => (
-                      <option key={item.key} value={item.key}>
-                        {item.key} · {item.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select
-                    data-tour="destination-ranking-continent-filter"
-                    value={continent}
-                    onChange={(event) => setContinent(event.target.value)}
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-pmedium text-slate-700 outline-none focus:border-[#2563EB]"
-                  >
-                    <option value="">All continents</option>
-                    {(data?.filterOptions?.continents || []).map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div
-                  data-tour="destination-ranking-table"
-                  className="overflow-x-auto"
-                >
-                  <table className="w-full min-w-[980px] text-left">
-                    <thead className="border-b border-slate-100 bg-white text-[10px] font-pmedium uppercase tracking-widest text-slate-400">
-                      <tr>
-                        <th className="px-5 py-3">Sr No</th>
-                        <th className="px-5 py-3">Rank</th>
-                        <th className="px-5 py-3">Destination</th>
-                        <th className="px-5 py-3">Country</th>
-                        <th className="px-5 py-3">Continent</th>
-                        <th className="px-5 py-3">Priority</th>
-                        <th className="px-5 py-3">Status</th>
-                        <th className="px-5 py-3 text-right">WoNo score</th>
-                        <th className="px-5 py-3 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {rows.map((row, index) => (
-                        <tr
-                          key={row._id || `${row.rank}-${row.destination}`}
-                          className="transition-colors hover:bg-slate-50/70"
-                        >
-                          <td className="px-5 py-3.5 font-pmedium text-slate-500">
-                            {index + 1}
-                          </td>
-                          <td className="px-5 py-3.5 font-pmedium text-slate-500">
-                            {row.rank ?? "—"}
-                          </td>
-                          <td
-                            data-tour="destination-ranking-name-link"
-                            className="px-5 py-3.5 font-pmedium"
-                          >
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(
-                                  `/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(row.destination)}`,
-                                )
-                              }
-                              className="text-[#2563EB] underline-offset-2 transition hover:underline"
-                            >
-                              {row.destination}
-                            </button>
-                          </td>
-                          <td className="px-5 py-3.5 font-pmedium text-slate-600">
-                            {row.country}
-                          </td>
-                          <td className="px-5 py-3.5 font-pmedium text-slate-600">
-                            {row.continent}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            {row.priority ? (
-                              <span
-                                className={`inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium ${priorityStyle[row.priority]}`}
-                              >
-                                {row.priority} · {row.priorityLabel}
-                              </span>
-                            ) : (
-                              <span className="text-[10px] text-slate-400">
-                                —
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-5 py-3.5">
-                            {row.isActive ? (
-                              <span className="inline-flex rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-pmedium text-emerald-700">
-                                Active
-                              </span>
-                            ) : (
-                              <span
-                                className="inline-flex rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-pmedium text-amber-700"
-                                title={
-                                  row.missingFactors?.length
-                                    ? `Missing: ${row.missingFactors.join(", ")}`
-                                    : ""
-                                }
-                              >
-                                Pending
-                                {row.missingFactors?.length
-                                  ? ` · ${row.missingFactors.length} factor${row.missingFactors.length > 1 ? "s" : ""} missing`
-                                  : ""}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-5 py-3.5 text-right font-pmedium text-slate-900">
-                            {row.score != null ? number.format(row.score) : "—"}
-                          </td>
-                          <td className="px-5 py-3.5 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {/* <button type="button" onClick={() => navigate(`/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(row.destination)}`)} aria-label={`Open ${row.destination} dashboard`} title="Open destination dashboard" className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"><LayoutDashboard size={12} /></button> */}
-                              <button
-                                data-tour="destination-ranking-action-view"
-                                type="button"
-                                onClick={() => setSelectedDestination(row)}
-                                aria-label={`View ${row.destination}`}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
-                              >
-                                <Eye size={12} />
-                              </button>
-                              <button
-                                data-tour="destination-ranking-action-edit"
-                                type="button"
-                                onClick={() => setEditingDestination(row)}
-                                aria-label={`Edit ${row.destination}`}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
-                              >
-                                <Pencil size={12} />
-                              </button>
-                              <button
-                                data-tour="destination-ranking-action-toggle"
-                                type="button"
-                                onClick={() => toggleActive(row)}
-                                aria-label={
-                                  row.isActive
-                                    ? `Deactivate ${row.destination}`
-                                    : `Activate ${row.destination}`
-                                }
-                                title={row.isActive ? "Deactivate" : "Activate"}
-                                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition-colors ${row.isActive ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-100" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}
-                              >
-                                {row.isActive ? (
-                                  <CheckCircle2 size={12} />
-                                ) : (
-                                  <XCircle size={12} />
-                                )}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+              <DataTable
+                rows={rows}
+                rowKey={(row) => row._id || `${row.rank}-${row.destination}`}
+                minWidth={980}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Search destination, country or continent"
+                searchWrapperProps={{ "data-tour": "destination-ranking-search" }}
+                emptyText="No destinations match these filters."
+                tableProps={{ "data-tour": "destination-ranking-table" }}
+                filters={
+                  <>
+                    <select
+                      data-tour="destination-ranking-priority-filter"
+                      value={priority}
+                      onChange={(event) => setPriority(event.target.value)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-pmedium text-slate-700 outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="">All priorities</option>
+                      {(data?.filterOptions?.priorities || []).map((item) => (
+                        <option key={item.key} value={item.key}>
+                          {item.key} · {item.label}
+                        </option>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+                    </select>
+                    <select
+                      data-tour="destination-ranking-continent-filter"
+                      value={continent}
+                      onChange={(event) => setContinent(event.target.value)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-pmedium text-slate-700 outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="">All continents</option>
+                      {(data?.filterOptions?.continents || []).map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                }
+                columns={[
+                  {
+                    key: "srNo",
+                    header: "Sr No",
+                    render: (row, index) => (
+                      <div className="text-slate-500">
+                        {index + 1}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "rank",
+                    header: "Rank",
+                    render: (row) => (
+                      <div className="text-slate-500">
+                        {row.rank ?? "—"}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "destination",
+                    header: "Destination",
+                    render: (row) => (
+                      <div data-tour="destination-ranking-name-link">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              `/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(row.destination)}`,
+                            )
+                          }
+                          className="text-[#2563EB] underline-offset-2 transition hover:underline"
+                        >
+                          {row.destination}
+                        </button>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "country",
+                    header: "Country",
+                    render: (row) => row.country,
+                  },
+                  {
+                    key: "continent",
+                    header: "Continent",
+                    render: (row) => row.continent,
+                  },
+                  {
+                    key: "priority",
+                    header: "Priority",
+                    render: (row) => row.priority ? (
+                      <span
+                        className={`inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium ${priorityStyle[row.priority]}`}
+                      >
+                        {row.priority} · {row.priorityLabel}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">
+                        —
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (row) => row.isActive ? (
+                      <span className="inline-flex rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-pmedium text-emerald-700">
+                        Active
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-pmedium text-amber-700"
+                        title={
+                          row.missingFactors?.length
+                            ? `Missing: ${row.missingFactors.join(", ")}`
+                            : ""
+                        }
+                      >
+                        Pending
+                        {row.missingFactors?.length
+                          ? ` · ${row.missingFactors.length} factor${row.missingFactors.length > 1 ? "s" : ""} missing`
+                          : ""}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "wonoScore",
+                    header: "WoNo score",
+                    align: "right",
+                    render: (row) => (
+                      <div className="text-slate-900">
+                        {row.score != null ? number.format(row.score) : "—"}
+                      </div>
+                    ),
+                  },
+                ]}
+                actionsHeader="Actions"
+                actions={(row) => (
+                  <div className="inline-flex items-center gap-1.5">
+                    {/* <button type="button" onClick={() => navigate(`/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(row.destination)}`)} aria-label={`Open ${row.destination} dashboard`} title="Open destination dashboard" className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"><LayoutDashboard size={12} /></button> */}
+                    <button
+                      data-tour="destination-ranking-action-view"
+                      type="button"
+                      onClick={() => setSelectedDestination(row)}
+                      aria-label={`View ${row.destination}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
+                    >
+                      <Eye size={12} />
+                    </button>
+                    <button
+                      data-tour="destination-ranking-action-edit"
+                      type="button"
+                      onClick={() => setEditingDestination(row)}
+                      aria-label={`Edit ${row.destination}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
+                    >
+                      <Pencil size={12} />
+                    </button>
+                    <button
+                      data-tour="destination-ranking-action-toggle"
+                      type="button"
+                      onClick={() => toggleActive(row)}
+                      aria-label={
+                        row.isActive
+                          ? `Deactivate ${row.destination}`
+                          : `Activate ${row.destination}`
+                      }
+                      title={row.isActive ? "Deactivate" : "Activate"}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition-colors ${row.isActive ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-100" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}
+                    >
+                      {row.isActive ? (
+                        <CheckCircle2 size={12} />
+                      ) : (
+                        <XCircle size={12} />
+                      )}
+                    </button>
+                  </div>
+                )}
+              />
 
               <WonoDestinationDetailModal
                 destination={selectedDestination}

@@ -6,7 +6,6 @@ import {
   EyeOff,
   X,
   Eye,
-  Search,
   Layers,
   CheckCircle2,
   XCircle,
@@ -17,6 +16,7 @@ import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import MuiModal from "../../../components/MuiModal";
 import { statusPillClass, STATUS_PILL_BASE } from "../../../lib/status-pill";
 import { downloadCsv } from "../../../utils/csvExport";
+import DataTable from "../../../components/Tables/DataTable";
 
 const PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 700;
@@ -110,13 +110,6 @@ const DetailField = ({ label, value }) => {
 
 const selectClassName =
   "w-full px-3 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all disabled:bg-slate-50 disabled:text-slate-400";
-
-const tabButtonClass = (isActive) =>
-  `px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${
-    isActive
-      ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200"
-      : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"
-  }`;
 
 // Copy shown in the confirmation dialog for every publish/active action —
 // bulk (by location) and per-row alike, since all four now require an
@@ -610,37 +603,43 @@ const PublishListings = () => {
             </div>
           )}
 
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col mt-1">
-            <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col gap-3 bg-slate-50/50">
-              <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3">
-                <div data-tour="publish-status-filter" className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-                  {["all", "active", "inactive"].map((filter) => (
-                    <button
-                      key={filter}
-                      type="button"
-                      onClick={() => setStatusFilter(filter)}
-                      className={tabButtonClass(statusFilter === filter)}
-                    >
-                      {filter.charAt(0).toUpperCase() + filter.slice(1)}
-                    </button>
-                  ))}
-                </div>
-
-                <div data-tour="publish-visibility-filter" className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
-                  {["all", "public", "private"].map((filter) => (
-                    <button
-                      key={filter}
-                      type="button"
-                      onClick={() => setVisibilityFilter(filter)}
-                      className={tabButtonClass(visibilityFilter === filter)}
-                    >
-                      {filter.charAt(0).toUpperCase() + filter.slice(1)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 w-full flex-wrap">
+          <DataTable
+            rows={listings}
+            rowKey={(item, index) => item._id || item.businessId || index}
+            minWidth={1180}
+            loading={isLoading}
+            loadingText="Loading listings..."
+            emptyText={isError ? "Failed to load listings." : "No listings found."}
+            tableProps={{ "data-tour": "publish-table" }}
+            emptyIcon={Layers}
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search by name, type, city..."
+            searchWrapperProps={{ "data-tour": "publish-search" }}
+            filters={
+              <>
+                <select
+                  data-tour="publish-status-filter"
+                  aria-label="Filter by status"
+                  className={`${selectClassName} !w-auto`}
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                >
+                  <option value="all">All status</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+                <select
+                  data-tour="publish-visibility-filter"
+                  aria-label="Filter by visibility"
+                  className={`${selectClassName} !w-auto`}
+                  value={visibilityFilter}
+                  onChange={(e) => setVisibilityFilter(e.target.value)}
+                >
+                  <option value="all">All visibility</option>
+                  <option value="public">Public</option>
+                  <option value="private">Private</option>
+                </select>
                 <select
                   data-tour="publish-type-filter"
                   className={`${selectClassName} !w-auto min-w-[140px]`}
@@ -654,159 +653,135 @@ const PublishListings = () => {
                     </option>
                   ))}
                 </select>
-
-                <div data-tour="publish-search" className="relative flex-1 min-w-[180px]">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                  <input
-                    type="text"
-                    placeholder="Search by name, type, city..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                  />
-                </div>
-
                 <div className="text-[11px] font-pmedium text-slate-500 whitespace-nowrap">
                   {listings.length < totalMatching
                     ? `Showing ${listings.length} of ${totalMatching}`
                     : `${totalMatching} listing${totalMatching === 1 ? "" : "s"}`}
                 </div>
-
                 <button
                   type="button"
                   data-tour="publish-export"
                   disabled={isExporting || totalMatching === 0}
                   onClick={handleExport}
                   title="Export every listing matching the current filters"
-                  className="flex items-center gap-1.5 px-3 py-2.5 bg-white border border-slate-200 text-slate-600 rounded-lg font-pmedium text-[11px] uppercase tracking-wider hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all whitespace-nowrap"
+                  className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2.5 bg-white border border-slate-200 text-slate-600 rounded-lg font-pmedium text-[11px] uppercase tracking-wider hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all whitespace-nowrap"
                 >
                   <Download size={14} strokeWidth={2.5} />
                   {isExporting ? "Exporting..." : "Export (.csv)"}
                 </button>
+              </>
+            }
+            columns={[
+              {
+                key: "srNo",
+                header: "Sr No",
+                render: (item, index) => (
+                  <div className="text-slate-400">
+                    {index + 1}
+                  </div>
+                ),
+              },
+              {
+                key: "companyName",
+                header: "Company Name",
+                render: (item) => (
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-[9px] font-pmedium text-white shadow-sm">
+                      {getInitials(item.companyName)}
+                    </div>
+                    <p className="text-[12px] font-pmedium text-slate-900">{item.companyName || "—"}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "title",
+                header: "Title",
+                render: (item) => item.companyTitle || "—",
+              },
+              {
+                key: "type",
+                header: "Type",
+                render: (item) => formatTypeLabel(item.companyType),
+              },
+              {
+                key: "country",
+                header: "Country",
+                render: (item) => item.country || "—",
+              },
+              {
+                key: "state",
+                header: "State",
+                render: (item) => item.state || "—",
+              },
+              {
+                key: "city",
+                header: "City",
+                render: (item) => item.city || "—",
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (item) => (
+                  <span className={statusPillClass(item.isActive ? "Active" : "Inactive")}>
+                    {item.isActive ? "Active" : "Inactive"}
+                  </span>
+                ),
+              },
+              {
+                key: "visibility",
+                header: "Visibility",
+                render: (item) => (
+                  <span className={`${STATUS_PILL_BASE} ${item.isPublic ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
+                    {item.isPublic ? "Public" : "Private"}
+                  </span>
+                ),
+              },
+            ]}
+            actions={(item) => (
+              <div className="sticky right-0 z-10 bg-white border-l border-slate-100/60">
+                <div className="flex items-center justify-center gap-1.5">
+                  <button
+                    type="button"
+                    data-tour="publish-row-view"
+                    onClick={() => setViewListing(item)}
+                    title="View listing"
+                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+                  >
+                    <Eye size={15} strokeWidth={2.5} />
+                  </button>
+                  <button
+                    type="button"
+                    data-tour="publish-row-status-toggle"
+                    disabled={isRowPending}
+                    onClick={() => setRowAction({ item, action: item.isActive ? "inactive" : "active" })}
+                    title={item.isActive ? "Mark as inactive" : "Mark as active"}
+                    className={`p-1.5 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed ${item.isActive ? "bg-rose-50 text-rose-600 hover:bg-rose-100" : "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"}`}
+                  >
+                    {item.isActive ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
+                  </button>
+                  <button
+                    type="button"
+                    data-tour="publish-row-visibility-toggle"
+                    disabled={isRowPending}
+                    onClick={() => setRowAction({ item, action: item.isPublic ? "private" : "public" })}
+                    title={item.isPublic ? "Make private" : "Make public"}
+                    className={`p-1.5 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed ${item.isPublic ? "bg-blue-50 text-blue-600 hover:bg-blue-100" : "bg-slate-100 text-slate-400 hover:bg-slate-200"}`}
+                  >
+                    <Globe size={15} />
+                  </button>
+                </div>
               </div>
+            )}
+          />
+          {hasNextPage ? (
+            <div ref={loadMoreRef} className="py-4 text-center">
+              {isFetchingNextPage ? (
+                <span role="status" className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
+                  Loading more listings...
+                </span>
+              ) : null}
             </div>
-
-            <div data-tour="publish-table" className="overflow-x-auto">
-              <table className="w-full text-left min-w-[1180px]">
-                <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                  <tr>
-                    <th className="px-5 py-4 whitespace-nowrap">Sr No</th>
-                    <th className="px-5 py-4 whitespace-nowrap">Company Name</th>
-                    <th className="px-5 py-4 whitespace-nowrap">Title</th>
-                    <th className="px-5 py-4 whitespace-nowrap">Type</th>
-                    <th className="px-5 py-4 whitespace-nowrap">Country</th>
-                    <th className="px-5 py-4 whitespace-nowrap">State</th>
-                    <th className="px-5 py-4 whitespace-nowrap">City</th>
-                    <th className="px-5 py-4 whitespace-nowrap">Status</th>
-                    <th className="px-5 py-4 whitespace-nowrap">Visibility</th>
-                    <th className="px-5 py-4 text-center whitespace-nowrap sticky right-0 z-10 bg-slate-50/50 border-l border-slate-100/60">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100/60">
-                  {isLoading ? (
-                    <tr>
-                      <td colSpan={10} className="px-5 py-10 text-center text-slate-400 font-pmedium">
-                        Loading listings...
-                      </td>
-                    </tr>
-                  ) : isError ? (
-                    <tr>
-                      <td colSpan={10} className="px-5 py-10 text-center text-rose-500 font-pmedium">
-                        Failed to load listings.
-                      </td>
-                    </tr>
-                  ) : listings.length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="px-5 py-16 text-center">
-                        <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400 mx-auto">
-                          <Layers size={28} />
-                        </div>
-                        <p className="text-slate-400 font-pmedium">No listings found.</p>
-                      </td>
-                    </tr>
-                  ) : (
-                    listings.map((item, index) => (
-                      <tr
-                        key={item._id || item.businessId || index}
-                        className="hover:bg-slate-50/50 transition-colors"
-                      >
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-400 whitespace-nowrap">{index + 1}</td>
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-[9px] font-pmedium text-white shadow-sm">
-                              {getInitials(item.companyName)}
-                            </div>
-                            <p className="text-[12px] font-pmedium text-slate-900">{item.companyName || "—"}</p>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-600 whitespace-nowrap">{item.companyTitle || "—"}</td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-600 whitespace-nowrap">
-                          {formatTypeLabel(item.companyType)}
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-600 whitespace-nowrap">{item.country || "—"}</td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-600 whitespace-nowrap">{item.state || "—"}</td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-600 whitespace-nowrap">{item.city || "—"}</td>
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <span className={statusPillClass(item.isActive ? "Active" : "Inactive")}>
-                            {item.isActive ? "Active" : "Inactive"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap">
-                          <span className={`${STATUS_PILL_BASE} ${item.isPublic ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
-                            {item.isPublic ? "Public" : "Private"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 whitespace-nowrap sticky right-0 z-10 bg-white border-l border-slate-100/60">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              data-tour="publish-row-view"
-                              onClick={() => setViewListing(item)}
-                              title="View listing"
-                              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                            >
-                              <Eye size={15} strokeWidth={2.5} />
-                            </button>
-                            <button
-                              type="button"
-                              data-tour="publish-row-status-toggle"
-                              disabled={isRowPending}
-                              onClick={() => setRowAction({ item, action: item.isActive ? "inactive" : "active" })}
-                              title={item.isActive ? "Mark as inactive" : "Mark as active"}
-                              className={`p-1.5 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed ${item.isActive ? "bg-rose-50 text-rose-600 hover:bg-rose-100" : "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"}`}
-                            >
-                              {item.isActive ? <XCircle size={15} /> : <CheckCircle2 size={15} />}
-                            </button>
-                            <button
-                              type="button"
-                              data-tour="publish-row-visibility-toggle"
-                              disabled={isRowPending}
-                              onClick={() => setRowAction({ item, action: item.isPublic ? "private" : "public" })}
-                              title={item.isPublic ? "Make private" : "Make public"}
-                              className={`p-1.5 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed ${item.isPublic ? "bg-blue-50 text-blue-600 hover:bg-blue-100" : "bg-slate-100 text-slate-400 hover:bg-slate-200"}`}
-                            >
-                              <Globe size={15} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                  {hasNextPage ? (
-                    <tr ref={loadMoreRef}>
-                      <td colSpan={10} className="py-4 text-center">
-                        {isFetchingNextPage ? (
-                          <span className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
-                            Loading more listings...
-                          </span>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ) : null}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          ) : null}
         </div>
       </PageFrame>
 

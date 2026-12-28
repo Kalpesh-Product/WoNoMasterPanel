@@ -11,6 +11,7 @@ import WonoListingDetailModal from "./WonoListingDetailModal";
 import WonoListingEditModal from "./WonoListingEditModal";
 import { getDestinationExternalUrl } from "./wonoDestinationLinks";
 import { getDestinationPriorityMeta } from "./wonoDestinationAnalyticsTheme";
+import DataTable from "../../../components/Tables/DataTable";
 
 const number = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -322,137 +323,201 @@ const WonoDestinationExecutiveDashboard = () => {
                 })}
               </section>
 
-              <Panel title="All Priority Leads" description="Every surveyed business, ranked by opportunity score across all categories.">
-                <div className="border-b border-slate-100 bg-slate-50/50 px-4 py-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div data-tour="destination-executive-search" className="relative min-w-0 flex-1">
-                      <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search business, category or owner..."
-                        className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-[11px] font-pmedium text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <select
-                        data-tour="destination-executive-priority-filter"
-                        value={priorityFilter}
-                        onChange={(event) => setPriorityFilter(event.target.value)}
-                        className={`cursor-pointer rounded-lg border bg-white px-3 py-2.5 text-[11px] font-pmedium outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 ${priorityFilter === "All" ? "border-slate-200 text-slate-600" : "border-[#2563EB]/40 text-[#2563EB]"}`}
-                      >
-                        <option value="All">All priorities</option>
-                        {Object.keys(priorityColors).map((priority) => <option key={priority} value={priority}>{priority}</option>)}
-                      </select>
-                      <select
-                        data-tour="destination-executive-status-filter"
-                        value={statusFilter}
-                        onChange={(event) => setStatusFilter(event.target.value)}
-                        className={`cursor-pointer rounded-lg border bg-white px-3 py-2.5 text-[11px] font-pmedium outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 ${statusFilter === "All" ? "border-slate-200 text-slate-600" : "border-[#2563EB]/40 text-[#2563EB]"}`}
-                      >
-                        <option value="All">All lead statuses</option>
-                        {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                      </select>
-                      <select
-                        data-tour="destination-executive-business-status-filter"
-                        value={businessStatusFilter}
-                        onChange={(event) => setBusinessStatusFilter(event.target.value)}
-                        className={`cursor-pointer rounded-lg border bg-white px-3 py-2.5 text-[11px] font-pmedium outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 ${businessStatusFilter === "All" ? "border-slate-200 text-slate-600" : "border-[#2563EB]/40 text-[#2563EB]"}`}
-                      >
-                        <option value="All">All business statuses</option>
-                        {BUSINESS_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                      </select>
-                    </div>
+              <div className="px-1">
+                <h2 className="text-sm font-pmedium text-slate-900">All Priority Leads</h2>
+                <p className="mt-1 text-xs font-pmedium text-slate-500">Every surveyed business, ranked by opportunity score across all categories.</p>
+              </div>
+              <DataTable
+                maxHeight={560}
+                emptyText="No matching priority leads. Try another priority, status, or search term."
+                emptyIcon={Search}
+                tableProps={{ "data-tour": "destination-executive-table" }}
+                rows={visibleLeads}
+                rowKey={(lead) => lead._id}
+                minWidth={2150}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Search business, category or owner..."
+                searchWrapperProps={{ "data-tour": "destination-executive-search" }}
+                filters={
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      data-tour="destination-executive-priority-filter"
+                      value={priorityFilter}
+                      onChange={(event) => setPriorityFilter(event.target.value)}
+                      className={`cursor-pointer rounded-lg border bg-white px-3 py-2.5 text-[11px] font-pmedium outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 ${priorityFilter === "All" ? "border-slate-200 text-slate-600" : "border-[#2563EB]/40 text-[#2563EB]"}`}
+                    >
+                      <option value="All">All priorities</option>
+                      {Object.keys(priorityColors).map((priority) => <option key={priority} value={priority}>{priority}</option>)}
+                    </select>
+                    <select
+                      data-tour="destination-executive-status-filter"
+                      value={statusFilter}
+                      onChange={(event) => setStatusFilter(event.target.value)}
+                      className={`cursor-pointer rounded-lg border bg-white px-3 py-2.5 text-[11px] font-pmedium outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 ${statusFilter === "All" ? "border-slate-200 text-slate-600" : "border-[#2563EB]/40 text-[#2563EB]"}`}
+                    >
+                      <option value="All">All lead statuses</option>
+                      {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                    </select>
+                    <select
+                      data-tour="destination-executive-business-status-filter"
+                      value={businessStatusFilter}
+                      onChange={(event) => setBusinessStatusFilter(event.target.value)}
+                      className={`cursor-pointer rounded-lg border bg-white px-3 py-2.5 text-[11px] font-pmedium outline-none transition focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20 ${businessStatusFilter === "All" ? "border-slate-200 text-slate-600" : "border-[#2563EB]/40 text-[#2563EB]"}`}
+                    >
+                      <option value="All">All business statuses</option>
+                      {BUSINESS_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                    </select>
                   </div>
-                </div>
-                <div data-tour="destination-executive-table" className="max-h-[560px] overflow-auto">
-                  <table className="w-full min-w-[2150px] text-left">
-                    <thead className="sticky top-0 z-30 border-b border-slate-100 bg-slate-50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                      <tr>
-                        <th className="whitespace-nowrap px-4 py-3">Sr No</th>
-                        <th className="whitespace-nowrap px-4 py-3">Rank</th>
-                        <th className="whitespace-nowrap px-4 py-3">Business</th>
-                        <th className="whitespace-nowrap px-4 py-3">Category</th>
-                        <th className="whitespace-nowrap px-4 py-3 text-right">Score</th>
-                        <th className="whitespace-nowrap px-4 py-3">Priority</th>
-                        <th className="whitespace-nowrap px-4 py-3">Contact</th>
-                        <th className="whitespace-nowrap px-4 py-3">Email</th>
-                        <th className="w-[180px] px-4 py-3">Website</th>
-                        <th className="w-[180px] px-4 py-3">LinkedIn</th>
-                        <th className="whitespace-nowrap px-4 py-3">Status</th>
-                        <th className="whitespace-nowrap px-4 py-3">Business Status</th>
-                        <th className="whitespace-nowrap px-4 py-3">Next Action</th>
-                        <th className="whitespace-nowrap px-4 py-3">Plan</th>
-                        <th className="whitespace-nowrap px-4 py-3">Owner</th>
-                        <th className="px-4 py-3">Notes</th>
-                        <th className="sticky right-0 z-20 whitespace-nowrap border-l border-slate-200 bg-slate-50 px-4 py-3 text-right will-change-transform">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/80">
-                      {visibleLeads.map((lead, index) => {
-                        const rank = (data?.priorityLeads || data?.topLeads || []).findIndex((row) => row._id === lead._id) + 1;
-                        const leadStatus = fieldOverrides[lead._id]?.status || lead.status || "New";
-                        const leadBusinessStatus = fieldOverrides[lead._id]?.businessStatus || lead.businessStatus || "Active";
-                        const leadNextAction = fieldOverrides[lead._id]?.nextAction || String(lead.nextAction || "PENDING").trim();
-                        const leadPlan = fieldOverrides[lead._id]?.plan || lead.plan || "Select";
-                        const isSavingField = (field) => isUpdatingField && updatingField?.id === lead._id && updatingField?.field === field;
-                        return (
-                        <tr key={lead._id} className="group transition-colors hover:bg-blue-50/30">
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{index + 1}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-400">{String(rank).padStart(2, "0")}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-900">{lead.businessName}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{lead.category}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-right text-slate-900">{number.format(lead.scoring?.finalScore)}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5"><span className="inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium" style={{ color: priorityColors[lead.scoring?.priority], borderColor: priorityColors[lead.scoring?.priority] }}>{lead.scoring?.priority}</span></td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{lead.contact || "—"}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{lead.email || "—"}</td>
-                          <td className="max-w-[180px] truncate px-4 py-3.5 font-pmedium" title={lead.website}>
-                            {getDestinationExternalUrl(lead.website) ? <a href={getDestinationExternalUrl(lead.website)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{lead.website}</a> : <span className="text-slate-600">{lead.website || "—"}</span>}
-                          </td>
-                          <td className="max-w-[180px] truncate px-4 py-3.5 font-pmedium" title={lead.linkedin}>
-                            {getDestinationExternalUrl(lead.linkedin) ? <a href={getDestinationExternalUrl(lead.linkedin)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{lead.linkedin}</a> : <span className="text-slate-600">{lead.linkedin || "—"}</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select value={leadStatus} disabled={isSavingField("status")} onChange={(event) => handleFieldChange(lead, "status", event.target.value)} aria-label={`Update status for ${lead.businessName}`} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${statusStyle[leadStatus] || "border-slate-200 bg-slate-50 text-slate-600"}`}>
-                              {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select value={leadBusinessStatus} disabled={isSavingField("businessStatus")} onChange={(event) => handleFieldChange(lead, "businessStatus", event.target.value)} aria-label={`Update business status for ${lead.businessName}`} className={`cursor-pointer rounded-full border border-transparent px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${businessStatusStyle[leadBusinessStatus] || "bg-slate-100 text-slate-600"}`}>
-                              {BUSINESS_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select value={leadNextAction} disabled={isSavingField("nextAction")} onChange={(event) => handleFieldChange(lead, "nextAction", event.target.value)} aria-label={`Update next action for ${lead.businessName}`} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${nextActionStyle[leadNextAction] || "border-slate-200 bg-slate-50 text-slate-600"}`}>
-                              {NEXT_ACTION_OPTIONS.map((action) => <option key={action} value={action}>{action}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select value={leadPlan} disabled={isSavingField("plan")} onChange={(event) => handleFieldChange(lead, "plan", event.target.value)} aria-label={`Update plan for ${lead.businessName}`} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${planStyle[leadPlan] || "border-slate-200 bg-slate-50 text-slate-600"}`}>
-                              {PLAN_OPTIONS.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{lead.owner || "—"}</td>
-                          <td className="px-4 py-3.5 font-pmedium text-slate-600">{lead.notes || "—"}</td>
-                          <td className="sticky right-0 z-10 whitespace-nowrap border-l border-slate-200 bg-white px-4 py-3.5 text-right will-change-transform group-hover:bg-blue-50/30">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button type="button" data-tour="destination-executive-action-view" onClick={() => setSelectedLead(lead)} className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"><Eye size={14} /></button>
-                              <button type="button" data-tour="destination-executive-action-edit" onClick={() => setEditingLead(lead)} className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"><Pencil size={14} /></button>
-                            </div>
-                          </td>
-                        </tr>
-                      );})}
-                    </tbody>
-                  </table>
-                  {visibleLeads.length === 0 ? (
-                    <div className="flex min-h-48 flex-col items-center justify-center px-6 py-12 text-center">
-                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#2563EB]"><Search size={20} /></div>
-                      <p className="font-pmedium text-slate-700">No matching priority leads</p>
-                      <p className="mt-1 text-[11px] text-slate-400">Try another priority, status, or search term.</p>
-                    </div>
-                  ) : null}
-                </div>
-              </Panel>
+                }
+                columns={[
+                  {
+                    key: "srNo",
+                    header: "Sr No",
+                    render: (lead, index) => index + 1,
+                  },
+                  {
+                    key: "rank",
+                    header: "Rank",
+                    render: (lead) => {
+                      const rank = (data?.priorityLeads || data?.topLeads || []).findIndex((row) => row._id === lead._id) + 1;
+                      return (
+                        <div className="text-slate-400">
+                          {String(rank).padStart(2, "0")}
+                        </div>
+                      );
+                    },
+                  },
+                  {
+                    key: "business",
+                    header: "Business",
+                    render: (lead) => (
+                      <div className="text-slate-900">
+                        {lead.businessName}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "category",
+                    header: "Category",
+                    render: (lead) => lead.category,
+                  },
+                  {
+                    key: "score",
+                    header: "Score",
+                    align: "right",
+                    render: (lead) => (
+                      <div className="text-slate-900">
+                        {number.format(lead.scoring?.finalScore)}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "priority",
+                    header: "Priority",
+                    render: (lead) => (
+                      <span className="inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium" style={{ color: priorityColors[lead.scoring?.priority], borderColor: priorityColors[lead.scoring?.priority] }}>{lead.scoring?.priority}</span>
+                    ),
+                  },
+                  {
+                    key: "contact",
+                    header: "Contact",
+                    render: (lead) => lead.contact || "—",
+                  },
+                  {
+                    key: "email",
+                    header: "Email",
+                    render: (lead) => lead.email || "—",
+                  },
+                  {
+                    key: "website",
+                    header: "Website",
+                    render: (lead) => (
+                      <div className="block max-w-[180px] truncate" title={lead.website}>
+                        {getDestinationExternalUrl(lead.website) ? <a href={getDestinationExternalUrl(lead.website)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{lead.website}</a> : <span className="text-slate-600">{lead.website || "—"}</span>}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "linkedin",
+                    header: "LinkedIn",
+                    render: (lead) => (
+                      <div className="block max-w-[180px] truncate" title={lead.linkedin}>
+                        {getDestinationExternalUrl(lead.linkedin) ? <a href={getDestinationExternalUrl(lead.linkedin)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{lead.linkedin}</a> : <span className="text-slate-600">{lead.linkedin || "—"}</span>}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (lead) => {
+                      const leadStatus = fieldOverrides[lead._id]?.status || lead.status || "New";
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === lead._id && updatingField?.field === field;
+                      return (
+                        <select value={leadStatus} disabled={isSavingField("status")} onChange={(event) => handleFieldChange(lead, "status", event.target.value)} aria-label={`Update status for ${lead.businessName}`} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${statusStyle[leadStatus] || "border-slate-200 bg-slate-50 text-slate-600"}`}>
+                          {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "businessStatus",
+                    header: "Business Status",
+                    render: (lead) => {
+                      const leadBusinessStatus = fieldOverrides[lead._id]?.businessStatus || lead.businessStatus || "Active";
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === lead._id && updatingField?.field === field;
+                      return (
+                        <select value={leadBusinessStatus} disabled={isSavingField("businessStatus")} onChange={(event) => handleFieldChange(lead, "businessStatus", event.target.value)} aria-label={`Update business status for ${lead.businessName}`} className={`cursor-pointer rounded-full border border-transparent px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${businessStatusStyle[leadBusinessStatus] || "bg-slate-100 text-slate-600"}`}>
+                          {BUSINESS_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "nextAction",
+                    header: "Next Action",
+                    render: (lead) => {
+                      const leadNextAction = fieldOverrides[lead._id]?.nextAction || String(lead.nextAction || "PENDING").trim();
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === lead._id && updatingField?.field === field;
+                      return (
+                        <select value={leadNextAction} disabled={isSavingField("nextAction")} onChange={(event) => handleFieldChange(lead, "nextAction", event.target.value)} aria-label={`Update next action for ${lead.businessName}`} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${nextActionStyle[leadNextAction] || "border-slate-200 bg-slate-50 text-slate-600"}`}>
+                          {NEXT_ACTION_OPTIONS.map((action) => <option key={action} value={action}>{action}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "plan",
+                    header: "Plan",
+                    render: (lead) => {
+                      const leadPlan = fieldOverrides[lead._id]?.plan || lead.plan || "Select";
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === lead._id && updatingField?.field === field;
+                      return (
+                        <select value={leadPlan} disabled={isSavingField("plan")} onChange={(event) => handleFieldChange(lead, "plan", event.target.value)} aria-label={`Update plan for ${lead.businessName}`} className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${planStyle[leadPlan] || "border-slate-200 bg-slate-50 text-slate-600"}`}>
+                          {PLAN_OPTIONS.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "owner",
+                    header: "Owner",
+                    render: (lead) => lead.owner || "—",
+                  },
+                  {
+                    key: "notes",
+                    header: "Notes",
+                    render: (lead) => lead.notes || "—",
+                  },
+                ]}
+                actionsHeader="Actions"
+                actions={(lead) => (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button type="button" data-tour="destination-executive-action-view" onClick={() => setSelectedLead(lead)} className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"><Eye size={14} /></button>
+                    <button type="button" data-tour="destination-executive-action-edit" onClick={() => setEditingLead(lead)} className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"><Pencil size={14} /></button>
+                  </div>
+                )}
+              />
             </>
           )}
         </div>

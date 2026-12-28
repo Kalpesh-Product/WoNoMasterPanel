@@ -7,13 +7,13 @@ import {
   Loader2,
   MapPin,
   MousePointerClick,
-  Search,
   Users,
 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { capitalizeLocationName } from "./nomadAnalyticsLocation";
+import DataTable from "../../../components/Tables/DataTable";
 
 const formatNumber = (value) => new Intl.NumberFormat("en-US").format(Number(value) || 0);
 
@@ -203,118 +203,92 @@ const NomadDestinationListingAnalytics = () => {
             })}
           </div>
 
-          <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-slate-100/60 bg-slate-50/50 p-3 sm:p-4 lg:p-5">
-              <div className="relative w-full xl:max-w-md">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                <input
-                  type="text"
-                  placeholder="Search listing, city, country..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  className="w-full rounded-lg border border-slate-200/60 bg-white py-2.5 pl-9 pr-4 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
-                />
-              </div>
-            </div>
-
-            {!destination.country || !destination.state ? (
-              <div className="flex flex-1 items-center justify-center px-6 text-center text-red-500">
-                Destination details are missing.
-              </div>
-            ) : isPending ? (
-              <div className="flex flex-1 items-center justify-center text-slate-400">
-                <Loader2 size={18} className="animate-spin" />
-              </div>
-            ) : isError ? (
-              <div className="flex flex-1 items-center justify-center px-6 text-center text-red-500">
-                Failed to load listing analytics.
-              </div>
-            ) : filteredItems.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <MapPin size={28} className="mb-2 text-slate-300" />
-                <p className="text-[12px] font-pmedium text-slate-400">
-                  No listing clicks found for this destination.
-                </p>
-              </div>
-            ) : (
-              <div className="flex-1 overflow-x-auto">
-                <table className="w-full min-w-[1120px] table-fixed text-left">
-                  <colgroup>
-                    <col className="w-[8%]" />
-                    <col className="w-[26%]" />
-                    <col className="w-[14%]" />
-                    <col className="w-[16%]" />
-                    <col className="w-[12%]" />
-                    <col className="w-[12%]" />
-                    <col className="w-[12%]" />
-                  </colgroup>
-                  <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                    <tr>
-                      <th className="px-5 py-4">Rank</th>
-                      <th className="px-5 py-4">Listing</th>
-                      <th className="px-5 py-4">Clicks</th>
-                      <th className="px-5 py-4">Click Percentage</th>
-                      <th className="px-5 py-4">Guest User Clicks</th>
-                      <th className="px-5 py-4">Logged In User Clicks</th>
-                      <th className="px-5 py-4">Last Click</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100/60">
-                    {filteredItems.map((item, index) => {
-                      const percent = getPercent(item.clicks, totals.totalClicks);
-                      return (
-                        <tr
-                          key={`${item.businessId || item.companyId || item.companyName}-${item.city}-${index}`}
-                          className="transition-colors hover:bg-slate-50/50"
-                        >
-                          <td className="px-5 py-4">
-                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-slate-900 text-[10px] font-pmedium text-white">
-                              {index + 1}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="min-w-0">
-                              <p className="truncate text-[12px] font-pmedium text-slate-900">
-                                {getListingLabel(item)}
-                              </p>
-                              <p className="truncate text-[10px] font-pmedium text-slate-500">
-                                {[item.state, item.country].map(capitalizeLocationName).filter(Boolean).join(" - ") || "-"}
-                              </p>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {formatNumber(item.clicks)}
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-[#2563EB]"
-                                  style={{ width: `${percent}%` }}
-                                />
-                              </div>
-                              <span className="text-[10px] font-pmedium text-slate-500">
-                                {percent}%
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {formatNumber(item.guestClicks)}
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {formatNumber(item.loggedInClicks)}
-                          </td>
-                          <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">
-                            {formatDate(item.lastClickedAt)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <DataTable
+            rows={filteredItems}
+            rowKey={(item, index) => `${item.businessId || item.companyId || item.companyName}-${item.city}-${index}`}
+            minWidth={1120}
+            loading={isPending}
+            emptyText={
+              !destination.country || !destination.state
+                ? "Destination details are missing."
+                : isError
+                  ? "Failed to load listing analytics."
+                  : "No listing clicks found for this destination."
+            }
+            emptyIcon={MapPin}
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search listing, city, country..."
+            columns={[
+              {
+                key: "rank",
+                header: "Rank",
+                render: (item, index) => (
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-slate-900 text-[10px] font-pmedium text-white">
+                    {index + 1}
+                  </span>
+                ),
+              },
+              {
+                key: "listing",
+                header: "Listing",
+                render: (item) => (
+                  <div className="max-w-[260px]">
+                    <p className="truncate text-[12px] font-pmedium text-slate-900">
+                      {getListingLabel(item)}
+                    </p>
+                    <p className="truncate text-[10px] font-pmedium text-slate-500">
+                      {[item.state, item.country].map(capitalizeLocationName).filter(Boolean).join(" - ") || "-"}
+                    </p>
+                  </div>
+                ),
+              },
+              {
+                key: "clicks",
+                header: "Clicks",
+                render: (item) => formatNumber(item.clicks),
+              },
+              {
+                key: "clickPercentage",
+                header: "Click Percentage",
+                render: (item) => {
+                  const percent = getPercent(item.clicks, totals.totalClicks);
+                  return (
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-[#2563EB]"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] font-pmedium text-slate-500">
+                        {percent}%
+                      </span>
+                    </div>
+                  );
+                },
+              },
+              {
+                key: "guestUserClicks",
+                header: "Guest User Clicks",
+                render: (item) => formatNumber(item.guestClicks),
+              },
+              {
+                key: "loggedInUserClicks",
+                header: "Logged In User Clicks",
+                render: (item) => formatNumber(item.loggedInClicks),
+              },
+              {
+                key: "lastClick",
+                header: "Last Click",
+                render: (item) => (
+                  <div className="text-[11px] text-slate-500">
+                    {formatDate(item.lastClickedAt)}
+                  </div>
+                ),
+              },
+            ]}
+          />
         </div>
       </PageFrame>
     </div>

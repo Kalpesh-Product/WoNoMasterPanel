@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Search, Plus, Eye, Settings2 } from "lucide-react";
+import { Plus, Eye, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import dayjs from "dayjs";
 import PageFrame from "../../../components/Pages/PageFrame";
@@ -9,6 +9,7 @@ import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import humanDate from "../../../utils/humanDateForamt";
 import humanTime from "../../../utils/humanTime";
 import { queryClient } from "../../../main";
+import DataTable from "../../../components/Tables/DataTable";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -275,8 +276,15 @@ const WebsiteCreditsOverview = () => {
           </div>
         </div>
 
-        <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-          <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
+        <DataTable
+          rows={filteredRows}
+          rowKey={(row) => row.companyId + row.workspaceId}
+          loading={isLoading}
+          emptyText="No credits found."
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search companies..."
+          filters={
             <div data-tour="website-credits-month-filter" className="flex items-center gap-2">
               <select
                 value={selectedMonth}
@@ -297,80 +305,76 @@ const WebsiteCreditsOverview = () => {
                 ))}
               </select>
             </div>
-            <div className="relative flex-1 min-w-[180px] max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-              <input
-                type="text"
-                placeholder="Search companies..."
-                className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto flex-1">
-            <table data-tour="website-credits-table" className="w-full text-left border-collapse">
-              <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                <tr>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Company</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Plan</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-right">Total Limit</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-right">Add-ons</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-right">Used</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-right">Remaining</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  <tr><td colSpan={7} className="text-center py-20 text-slate-400 font-pmedium">Loading...</td></tr>
-                ) : filteredRows.length === 0 ? (
-                  <tr><td colSpan={7} className="text-center py-20 text-slate-400 font-pmedium">No credits found.</td></tr>
-                ) : (
-                  filteredRows.map((row) => (
-                    <tr key={row.companyId + row.workspaceId} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="px-5 py-4 text-xs font-pmedium text-[#0F172A]">{row.companyName}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.plan}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600 text-right">{row.totalLimit}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600 text-right">{row.addOns}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-slate-600 text-right">{row.used}</td>
-                      <td className="px-5 py-4 text-xs font-pmedium text-right">
-                        {row.remaining === "-" ? (
-                          <span className="text-slate-400">-</span>
-                        ) : (
-                          <span className={Number(row.remaining) <= 0 ? "font-pmedium text-red-600" : "font-pmedium text-emerald-600"}>
-                            {row.remaining}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-4 text-center">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            type="button"
-                            title="Add Credits"
-                            className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                            onClick={() => { setSelectedRow(row); setIsAddModalOpen(true); }}
-                          >
-                            <Plus size={15} strokeWidth={2.5} />
-                          </button>
-                          <button
-                            type="button"
-                            title="View Usage"
-                            className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                            onClick={() => { setSelectedRow(row); setIsUsageModalOpen(true); }}
-                          >
-                            <Eye size={15} strokeWidth={2.5} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+          }
+          tableProps={{ "data-tour": "website-credits-table" }}
+          columns={[
+            {
+              key: "company",
+              header: "Company",
+              render: (row) => (
+                <div className="text-[#0F172A]">
+                  {row.companyName}
+                </div>
+              ),
+            },
+            {
+              key: "plan",
+              header: "Plan",
+              render: (row) => row.plan,
+            },
+            {
+              key: "totalLimit",
+              header: "Total Limit",
+              align: "right",
+              render: (row) => row.totalLimit,
+            },
+            {
+              key: "addOns",
+              header: "Add-ons",
+              align: "right",
+              render: (row) => row.addOns,
+            },
+            {
+              key: "used",
+              header: "Used",
+              align: "right",
+              render: (row) => row.used,
+            },
+            {
+              key: "remaining",
+              header: "Remaining",
+              align: "right",
+              render: (row) => row.remaining === "-" ? (
+                <span className="text-slate-400">-</span>
+              ) : (
+                <span className={Number(row.remaining) <= 0 ? "font-pmedium text-red-600" : "font-pmedium text-emerald-600"}>
+                  {row.remaining}
+                </span>
+              ),
+            },
+          ]}
+          actionsHeader="Actions"
+          actions={(row) => (
+            <>
+              <button
+                type="button"
+                title="Add Credits"
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+                onClick={() => { setSelectedRow(row); setIsAddModalOpen(true); }}
+              >
+                <Plus size={15} strokeWidth={2.5} />
+              </button>
+              <button
+                type="button"
+                title="View Usage"
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+                onClick={() => { setSelectedRow(row); setIsUsageModalOpen(true); }}
+              >
+                <Eye size={15} strokeWidth={2.5} />
+              </button>
+            </>
+          )}
+        />
       </div>
 
       {isPlanLimitsOpen && (

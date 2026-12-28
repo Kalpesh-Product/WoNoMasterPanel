@@ -14,7 +14,6 @@ import {
   LayoutGrid,
   ListTodo,
   RefreshCw,
-  Search,
   ShieldCheck,
   TrendingUp,
   Users,
@@ -23,6 +22,7 @@ import {
 import PageFrame from "../../../components/Pages/PageFrame";
 import { ChartCard, BarDiagram, DistributionDonut } from "../MainDashboard/charts/charts";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
+import DataTable from "../../../components/Tables/DataTable";
 
 const formatNumber = (value) =>
   new Intl.NumberFormat("en-US").format(Number(value) || 0);
@@ -600,130 +600,132 @@ const HostPanelAnalyticsOverview = () => {
             <ListMetric title="Top Modules" rows={data?.modules || []} color="bg-amber-500" />
           </div>
 
-          <div className="rounded-2xl border border-slate-100 bg-white shadow-sm">
-            <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/50 p-4 md:flex-row md:items-center md:justify-between">
-              <div>
-                <h3 className="text-[13px] font-pmedium text-slate-900">Company Activity</h3>
-                <p className="mt-1 text-[11px] font-pmedium text-slate-500">
-                  Sorted by recent activity from host panel logs.
-                </p>
-              </div>
-              <div data-tour="host-panel-analytics-search" className="relative w-full md:max-w-sm">
-                <Search
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                  size={15}
-                />
-                <input
-                  type="text"
-                  placeholder="Search company, plan, city..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  className="w-full rounded-lg border border-slate-200/70 bg-white py-2.5 pl-9 pr-4 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
-                />
-              </div>
-            </div>
-
-            <div data-tour="host-panel-analytics-table" className="overflow-x-auto">
-              <table className="w-full min-w-[1120px] text-left">
-                <thead className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                  <tr>
-                    <th className="px-5 py-4">Company</th>
-                    <th className="px-5 py-4">Plan</th>
-                    <th className="px-5 py-4">Last 30 Days</th>
-                    <th className="px-5 py-4">Total</th>
-                    <th className="px-5 py-4">Users</th>
-                    <th className="px-5 py-4">Workspaces</th>
-                    <th className="px-5 py-4">Health</th>
-                    <th className="px-5 py-4">Last Activity</th>
-                    <th className="px-5 py-4 text-center">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {companies.length ? (
-                    companies.map((company) => (
-                      <tr key={company.companyId || company.companyName} className="transition-colors hover:bg-slate-50/60">
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 text-slate-500">
-                              {company.logoUrl ? (
-                                <img
-                                  src={company.logoUrl}
-                                  alt=""
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <Building2 size={16} />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <p className="truncate text-[12px] font-pmedium text-slate-900">
-                                {company.companyName || "-"}
-                              </p>
-                              <p className="truncate text-[11px] font-pmedium text-slate-500">
-                                {getCompanyLocation(company)}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                          {company.plan || "-"}
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-900">
-                          {formatNumber(company.activitiesLast30Days)}
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                          {formatNumber(company.totalActivities)}
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                          {formatNumber(company.activeUsers)} / {formatNumber(company.totalUsers)}
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                          {formatNumber(company.workspacesUsed)} / {formatNumber(company.totalWorkspaces)}
-                        </td>
-                        <td className="px-5 py-4">
-                          <span className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium ${healthClass[company.health] || healthClass.none}`}>
-                            {healthLabel[company.health] || "Unknown"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">
-                          {formatDate(company.lastActivityAt)}
-                        </td>
-                        <td className="px-5 py-4 text-center">
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              type="button"
-                              data-tour="host-panel-analytics-row-view"
-                              onClick={() => setSelectedCompany(company)}
-                              className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-all hover:bg-blue-100 hover:text-blue-700"
-                              title="View company"
-                            >
-                              <Eye size={15} strokeWidth={2.5} />
-                            </button>
-                            <button
-                              type="button"
-                              data-tour="host-panel-analytics-row-drill"
-                              onClick={() => navigate(String(company.companyId || ""), { state: { companyName: company.companyName } })}
-                              disabled={!company.companyId}
-                              className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-all hover:bg-emerald-100 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-                              title="View analytics"
-                            >
-                              <BarChart3 size={15} strokeWidth={2.5} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={9} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">
-                        No companies found.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <div className="px-1">
+            <h2 className="text-sm font-pmedium text-slate-900">Company Activity</h2>
+            <p className="mt-1 text-xs font-pmedium text-slate-500">Sorted by recent activity from host panel logs.</p>
           </div>
+          <DataTable
+            rows={companies}
+            rowKey={(company) => company.companyId || company.companyName}
+            minWidth={1120}
+            emptyText="No companies found."
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search company, plan, city..."
+            searchWrapperProps={{ "data-tour": "host-panel-analytics-search" }}
+            tableProps={{ "data-tour": "host-panel-analytics-table" }}
+            columns={[
+              {
+                key: "company",
+                header: "Company",
+                render: (company) => (
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-slate-100 text-slate-500">
+                      {company.logoUrl ? (
+                        <img
+                          src={company.logoUrl}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <Building2 size={16} />
+                      )}
+                    </div>
+                    <div className="max-w-[220px]">
+                      <p className="truncate text-[12px] font-pmedium text-slate-900">
+                        {company.companyName || "-"}
+                      </p>
+                      <p className="truncate text-[11px] font-pmedium text-slate-500">
+                        {getCompanyLocation(company)}
+                      </p>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "plan",
+                header: "Plan",
+                render: (company) => company.plan || "-",
+              },
+              {
+                key: "last30Days",
+                header: "Last 30 Days",
+                render: (company) => (
+                  <div className="text-slate-900">
+                    {formatNumber(company.activitiesLast30Days)}
+                  </div>
+                ),
+              },
+              {
+                key: "total",
+                header: "Total",
+                render: (company) => formatNumber(company.totalActivities),
+              },
+              {
+                key: "users",
+                header: "Users",
+                render: (company) => (
+                  <>
+                    {formatNumber(company.activeUsers)}
+                    /
+                    {formatNumber(company.totalUsers)}
+                  </>
+                ),
+              },
+              {
+                key: "workspaces",
+                header: "Workspaces",
+                render: (company) => (
+                  <>
+                    {formatNumber(company.workspacesUsed)}
+                    /
+                    {formatNumber(company.totalWorkspaces)}
+                  </>
+                ),
+              },
+              {
+                key: "health",
+                header: "Health",
+                render: (company) => (
+                  <span className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium ${healthClass[company.health] || healthClass.none}`}>
+                    {healthLabel[company.health] || "Unknown"}
+                  </span>
+                ),
+              },
+              {
+                key: "lastActivity",
+                header: "Last Activity",
+                render: (company) => (
+                  <div className="text-[11px] text-slate-500">
+                    {formatDate(company.lastActivityAt)}
+                  </div>
+                ),
+              },
+            ]}
+            actions={(company) => (
+              <>
+                <button
+                  type="button"
+                  data-tour="host-panel-analytics-row-view"
+                  onClick={() => setSelectedCompany(company)}
+                  className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-all hover:bg-blue-100 hover:text-blue-700"
+                  title="View company"
+                >
+                  <Eye size={15} strokeWidth={2.5} />
+                </button>
+                <button
+                  type="button"
+                  data-tour="host-panel-analytics-row-drill"
+                  onClick={() => navigate(String(company.companyId || ""), { state: { companyName: company.companyName } })}
+                  disabled={!company.companyId}
+                  className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-all hover:bg-emerald-100 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  title="View analytics"
+                >
+                  <BarChart3 size={15} strokeWidth={2.5} />
+                </button>
+              </>
+            )}
+          />
         </div>
       </PageFrame>
 
@@ -985,42 +987,67 @@ const HostPanelCompanyAnalytics = ({ companyId }) => {
           </div>
 
           <HostPanelModuleAnalytics companyId={companyId} />
-          <div className="rounded-2xl border border-slate-100 bg-white shadow-sm">
-            <div className="border-b border-slate-100 bg-slate-50/50 p-4">
-              <h3 className="text-[13px] font-pmedium text-slate-900">Recent Activity</h3>
-              <p className="mt-1 text-[11px] font-pmedium text-slate-500">Latest actions performed inside this company's Host Panel.</p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[980px] text-left">
-                <thead className="border-b border-slate-100 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                  <tr>
-                    <th className="px-5 py-4">Action</th>
-                    <th className="px-5 py-4">Module</th>
-                    <th className="px-5 py-4">User</th>
-                    <th className="px-5 py-4">Workspace</th>
-                    <th className="px-5 py-4">Method</th>
-                    <th className="px-5 py-4">Status</th>
-                    <th className="px-5 py-4">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {(data?.recentLogs || []).length ? data.recentLogs.map((log, index) => (
-                    <tr key={`${log.createdAt || "log"}-${index}`} className="transition-colors hover:bg-slate-50/60">
-                      <td className="px-5 py-4 text-[12px] font-pmedium text-slate-900">{log.action || "-"}</td>
-                      <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{log.module || "-"}</td>
-                      <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{log.fullName || log.email || "-"}</td>
-                      <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{log.workspaceName || "-"}</td>
-                      <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">{log.method || "-"}</td>
-                      <td className="px-5 py-4"><span className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium ${log.success === false ? "border-rose-100 bg-rose-50 text-rose-700" : "border-emerald-100 bg-emerald-50 text-emerald-700"}`}>{log.success === false ? "Failed" : "Success"}</span></td>
-                      <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">{formatDate(log.createdAt)}</td>
-                    </tr>
-                  )) : (
-                    <tr><td colSpan={7} className="px-5 py-16 text-center text-[12px] font-pmedium text-slate-400">No recent activity found.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+          <div className="px-1">
+            <h2 className="text-sm font-pmedium text-slate-900">Recent Activity</h2>
+            <p className="mt-1 text-xs font-pmedium text-slate-500">Latest actions performed inside this company's Host Panel.</p>
           </div>
+          <DataTable
+            rows={data.recentLogs}
+            rowKey={(log, index) => `${log.createdAt || "log"}-${index}`}
+            minWidth={980}
+            emptyText="No recent activity found."
+            columns={[
+              {
+                key: "action",
+                header: "Action",
+                render: (log) => (
+                  <div className="text-slate-900">
+                    {log.action || "-"}
+                  </div>
+                ),
+              },
+              {
+                key: "module",
+                header: "Module",
+                render: (log) => log.module || "-",
+              },
+              {
+                key: "user",
+                header: "User",
+                render: (log) => log.fullName || log.email || "-",
+              },
+              {
+                key: "workspace",
+                header: "Workspace",
+                render: (log) => log.workspaceName || "-",
+              },
+              {
+                key: "method",
+                header: "Method",
+                render: (log) => (
+                  <div className="text-[11px] text-slate-500">
+                    {log.method || "-"}
+                  </div>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (log) => (
+                  <span className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium ${log.success === false ? "border-rose-100 bg-rose-50 text-rose-700" : "border-emerald-100 bg-emerald-50 text-emerald-700"}`}>{log.success === false ? "Failed" : "Success"}</span>
+                ),
+              },
+              {
+                key: "time",
+                header: "Time",
+                render: (log) => (
+                  <div className="text-[11px] text-slate-500">
+                    {formatDate(log.createdAt)}
+                  </div>
+                ),
+              },
+            ]}
+          />
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <div className="rounded-2xl border border-slate-100 bg-white shadow-sm">

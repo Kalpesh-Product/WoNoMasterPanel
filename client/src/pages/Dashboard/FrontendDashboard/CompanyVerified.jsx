@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { toast } from "sonner";
 import {
-  Search,
   ShieldCheck,
   CheckCircle2,
   Clock,
@@ -27,6 +26,7 @@ import {
   formatDate,
   getInitials,
 } from "../../../constants/verificationTiers";
+import DataTable from "../../../components/Tables/DataTable";
 
 // Auto-refresh so Active/Expiring Soon/Expired tags and tab counts stay
 // correct on their own as time passes, without needing a manual reload.
@@ -290,176 +290,170 @@ const CompanyVerified = () => {
               })}
             </div>
 
-            <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-              <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/50">
-                <div className="flex flex-wrap gap-1.5 overflow-x-auto">
+            <DataTable
+              rows={filtered}
+              rowKey={({ lead }) => lead._id}
+              minWidth={1000}
+              emptyText="No companies in this tab."
+              emptyIcon={ShieldCheck}
+              searchValue={search}
+              onSearchChange={setSearch}
+              searchPlaceholder="Search name, email, business..."
+              filters={
+                <select
+                  value={activeTab}
+                  onChange={(event) => setActiveTab(event.target.value)}
+                  aria-label="Filter by status"
+                  className={`rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium outline-none cursor-pointer focus:ring-2 focus:ring-[#2563EB]/20 ${
+                    activeTab === "all"
+                      ? "border-slate-200/60 text-slate-600"
+                      : "border-[#2563EB]/40 text-[#2563EB]"
+                  }`}
+                >
                   {TABS.map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setActiveTab(tab.key)}
-                      className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-pmedium transition ${
-                        activeTab === tab.key
-                          ? "bg-[#2563EB] text-white shadow-sm"
-                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                      }`}
-                    >
+                    <option key={tab.key} value={tab.key}>
                       {tab.label}
-                    </button>
+                    </option>
                   ))}
-                </div>
-                <div className="relative max-w-sm sm:shrink-0">
-                  <Search
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    size={15}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Search name, email, business..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full sm:w-64 pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                  />
-                </div>
-              </div>
-
-              {filtered.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                  <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                    <ShieldCheck size={28} />
-                  </div>
-                  <p className="text-slate-400 font-semibold font-pmedium">
-                    No companies in this tab.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left min-w-[1000px]">
-                    <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                      <tr>
-                        <th className="px-5 py-4">Company</th>
-                        <th className="px-5 py-4">Plan</th>
-                        <th className="px-5 py-4">Start Date</th>
-                        <th className="px-5 py-4">End Date</th>
-                        <th className="px-5 py-4">Days Left</th>
-                        <th className="px-5 py-4">Status</th>
-                        <th className="px-5 py-4 text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {filtered.map(({ lead, tag }) => {
-                        const days = daysUntil(lead.verificationExpiresAt);
-                        const canRenew =
-                          days === null || days <= RENEW_ENABLED_WITHIN_DAYS;
-                        return (
-                          <tr
-                            key={lead._id}
-                            className="hover:bg-slate-50/50 transition-colors group"
-                          >
-                            <td className="px-5 py-4">
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
-                                  {getInitials(
-                                    lead.businessName || lead.companyName,
-                                  )}
-                                </div>
-                                <div>
-                                  <p className="text-[12px] font-pmedium text-slate-900 truncate max-w-[180px]">
-                                    {lead.businessName || lead.companyName || "--"}
-                                  </p>
-                                  <p className="text-[10px] font-pmedium text-slate-500 truncate max-w-[180px]">
-                                    {lead.email || ""}
-                                  </p>
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-5 py-4">
-                              <span className="inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
-                                {TIER_LABELS[lead.activeTier] || lead.activeTier}{" "}
-                                · ${lead.activeAmountUsd}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-600">
-                              {formatDate(lead.paidAt)}
-                            </td>
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-600">
-                              {formatDate(lead.verificationExpiresAt)}
-                            </td>
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-600 whitespace-nowrap">
-                              {days !== null && lead.paidAt
-                                ? `${Math.max(0, Math.ceil(days))} / ${Math.max(
-                                    1,
-                                    Math.round(
-                                      (new Date(lead.verificationExpiresAt) - new Date(lead.paidAt)) /
-                                        (1000 * 60 * 60 * 24),
-                                    ),
-                                  )} days`
-                                : "--"}
-                            </td>
-                            <td className="px-5 py-4">
-                              <span
-                                className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium whitespace-nowrap ${tag.tone}`}
-                              >
-                                {tag.label}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setViewLead(lead)}
-                                  title="View details"
-                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                >
-                                  <Eye size={15} strokeWidth={2.5} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title={
-                                    canRenew
-                                      ? "Renew this plan"
-                                      : `Renew unlocks within ${RENEW_ENABLED_WITHIN_DAYS} days of expiry`
-                                  }
-                                  disabled={
-                                    !canRenew || sendPaymentLinkMutation.isPending
-                                  }
-                                  onClick={() =>
-                                    sendPaymentLinkMutation.mutate({
-                                      id: lead._id,
-                                      tier: lead.activeTier,
-                                    })
-                                  }
-                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-                                >
-                                  <RefreshCw size={15} strokeWidth={2.5} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Change plan"
-                                  disabled={sendPaymentLinkMutation.isPending}
-                                  onClick={() => openChangePlan(lead)}
-                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                >
-                                  <Layers size={15} strokeWidth={2.5} />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="View renewal history"
-                                  onClick={() => setHistoryLead(lead)}
-                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40"
-                                >
-                                  <History size={15} strokeWidth={2.5} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+                </select>
+              }
+              columns={[
+                {
+                  key: "company",
+                  header: "Company",
+                  render: ({ lead }) => (
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
+                        {getInitials(
+                          lead.businessName || lead.companyName,
+                        )}
+                      </div>
+                      <div>
+                        <p className="text-[12px] font-pmedium text-slate-900 truncate max-w-[180px]">
+                          {lead.businessName || lead.companyName || "--"}
+                        </p>
+                        <p className="text-[10px] font-pmedium text-slate-500 truncate max-w-[180px]">
+                          {lead.email || ""}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "plan",
+                  header: "Plan",
+                  render: ({ lead }) => (
+                    <span className="inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
+                      {TIER_LABELS[lead.activeTier] || lead.activeTier}{" "}
+                      · ${lead.activeAmountUsd}
+                    </span>
+                  ),
+                },
+                {
+                  key: "startDate",
+                  header: "Start Date",
+                  render: ({ lead }) => (
+                    <div className="text-[11px]">
+                      {formatDate(lead.paidAt)}
+                    </div>
+                  ),
+                },
+                {
+                  key: "endDate",
+                  header: "End Date",
+                  render: ({ lead }) => (
+                    <div className="text-[11px]">
+                      {formatDate(lead.verificationExpiresAt)}
+                    </div>
+                  ),
+                },
+                {
+                  key: "daysLeft",
+                  header: "Days Left",
+                  render: ({ lead }) => {
+                    const days = daysUntil(lead.verificationExpiresAt);
+                    return (
+                      <div className="text-[11px]">
+                        {days !== null && lead.paidAt
+                          ? `${Math.max(0, Math.ceil(days))} / ${Math.max(
+                              1,
+                              Math.round(
+                                (new Date(lead.verificationExpiresAt) - new Date(lead.paidAt)) /
+                                  (1000 * 60 * 60 * 24),
+                              ),
+                            )} days`
+                          : "--"}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: ({ tag }) => (
+                    <span
+                      className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium whitespace-nowrap ${tag.tone}`}
+                    >
+                      {tag.label}
+                    </span>
+                  ),
+                },
+              ]}
+              actions={({ lead }) => {
+                const days = daysUntil(lead.verificationExpiresAt);
+                const canRenew =
+                  days === null || days <= RENEW_ENABLED_WITHIN_DAYS;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setViewLead(lead)}
+                      title="View details"
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                    >
+                      <Eye size={15} strokeWidth={2.5} />
+                    </button>
+                    <button
+                      type="button"
+                      title={
+                        canRenew
+                          ? "Renew this plan"
+                          : `Renew unlocks within ${RENEW_ENABLED_WITHIN_DAYS} days of expiry`
+                      }
+                      disabled={
+                        !canRenew || sendPaymentLinkMutation.isPending
+                      }
+                      onClick={() =>
+                        sendPaymentLinkMutation.mutate({
+                          id: lead._id,
+                          tier: lead.activeTier,
+                        })
+                      }
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                    >
+                      <RefreshCw size={15} strokeWidth={2.5} />
+                    </button>
+                    <button
+                      type="button"
+                      title="Change plan"
+                      disabled={sendPaymentLinkMutation.isPending}
+                      onClick={() => openChangePlan(lead)}
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                    >
+                      <Layers size={15} strokeWidth={2.5} />
+                    </button>
+                    <button
+                      type="button"
+                      title="View renewal history"
+                      onClick={() => setHistoryLead(lead)}
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-slate-200 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40"
+                    >
+                      <History size={15} strokeWidth={2.5} />
+                    </button>
+                  </>
+                );
+              }}
+            />
           </div>
         </PageFrame>
       </div>

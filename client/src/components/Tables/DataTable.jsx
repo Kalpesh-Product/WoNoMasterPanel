@@ -1,4 +1,4 @@
-import React from "react";
+import React, { Fragment } from "react";
 import { Search } from "lucide-react";
 
 // Shared list table for the dashboard pages.
@@ -15,6 +15,8 @@ import { Search } from "lucide-react";
 // actions: (row, index) => ReactNode — rendered in the pinned right column.
 // filters: ReactNode — selects (or any controls) rendered right of the search.
 // toolbarActions: ReactNode — blue button(s) rendered after the filters.
+// rowHeading: (row, index) => ReactNode — full-width separator above a row (e.g. a month).
+// maxHeight: number — scroll the rows inside the card and keep the header pinned.
 
 const ALIGN = {
   left: "text-left",
@@ -66,11 +68,14 @@ const DataTable = ({
   onRowClick,
   rowClassName = "",
   rowProps = null,
+  rowHeading = null,
+  maxHeight,
   tableProps = {},
 }) => {
   const hasToolbar =
     Boolean(onSearchChange) || Boolean(filters) || Boolean(toolbarActions);
   const showTable = loading || rows.length > 0;
+  const colCount = columns.length + (actions ? 1 : 0);
 
   return (
     <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
@@ -124,13 +129,20 @@ const DataTable = ({
           <p className="text-slate-400 font-semibold font-pmedium">{emptyText}</p>
         </div>
       ) : (
-        <div className="overflow-x-auto flex-1">
+        <div
+          className={maxHeight ? "overflow-auto" : "overflow-x-auto flex-1"}
+          style={maxHeight ? { maxHeight } : undefined}
+        >
           <table
             {...tableProps}
             className={`w-full text-left ${tableProps.className || ""}`}
             style={{ minWidth: `${minWidth}px`, ...(tableProps.style || {}) }}
           >
-            <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
+            <thead
+              className={`text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60 ${
+                maxHeight ? "sticky top-0 z-30 bg-slate-50" : "bg-slate-50/50"
+              }`}
+            >
               <tr>
                 {columns.map((col) => (
                   <th
@@ -156,47 +168,61 @@ const DataTable = ({
               {loading ? (
                 <tr>
                   <td
-                    colSpan={columns.length + (actions ? 1 : 0)}
+                    colSpan={colCount}
                     className="py-20 text-center text-slate-400 font-pmedium"
                   >
                     {loadingText}
                   </td>
                 </tr>
               ) : (
-                rows.map((row, index) => (
-                  <tr
-                    key={rowKey ? rowKey(row, index) : index}
-                    className={`hover:bg-slate-50/50 transition-colors group ${
-                      onRowClick ? "cursor-pointer" : ""
-                    } ${
-                      typeof rowClassName === "function"
-                        ? rowClassName(row, index)
-                        : rowClassName
-                    }`}
-                    {...(rowProps ? rowProps(row, index) : {})}
-                    onClick={onRowClick ? () => onRowClick(row, index) : undefined}
-                  >
-                    {columns.map((col) => (
-                      <td
-                        key={col.key}
-                        className={`px-5 py-4 text-[12px] font-pmedium text-slate-600 ${
-                          col.nowrap === false ? "" : "whitespace-nowrap"
-                        } ${ALIGN[col.align || "left"]} ${
-                          col.cellClassName || ""
+                rows.map((row, index) => {
+                  const heading = rowHeading?.(row, index);
+                  return (
+                    <Fragment key={rowKey ? rowKey(row, index) : index}>
+                      {heading ? (
+                        <tr className="bg-slate-50/70">
+                          <td
+                            colSpan={colCount}
+                            className="px-5 py-2.5 text-[10px] font-pmedium uppercase tracking-widest text-slate-500"
+                          >
+                            {heading}
+                          </td>
+                        </tr>
+                      ) : null}
+                      <tr
+                        className={`hover:bg-slate-50/50 transition-colors group ${
+                          onRowClick ? "cursor-pointer" : ""
+                        } ${
+                          typeof rowClassName === "function"
+                            ? rowClassName(row, index)
+                            : rowClassName
                         }`}
+                        {...(rowProps ? rowProps(row, index) : {})}
+                        onClick={onRowClick ? () => onRowClick(row, index) : undefined}
                       >
-                        {col.render ? col.render(row, index) : row[col.key]}
-                      </td>
-                    ))}
-                    {actions && (
-                      <td className={`px-5 py-4 text-center ${STICKY_CELL}`}>
-                        <div className="flex items-center justify-center gap-1.5">
-                          {actions(row, index)}
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))
+                        {columns.map((col) => (
+                          <td
+                            key={col.key}
+                            className={`px-5 py-4 text-[12px] font-pmedium text-slate-600 ${
+                              col.nowrap === false ? "" : "whitespace-nowrap"
+                            } ${ALIGN[col.align || "left"]} ${
+                              col.cellClassName || ""
+                            }`}
+                          >
+                            {col.render ? col.render(row, index) : row[col.key]}
+                          </td>
+                        ))}
+                        {actions && (
+                          <td className={`px-5 py-4 text-center ${STICKY_CELL}`}>
+                            <div className="flex items-center justify-center gap-1.5">
+                              {actions(row, index)}
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    </Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>

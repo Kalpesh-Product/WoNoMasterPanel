@@ -251,7 +251,7 @@ setInterval(() => {
       console.error("Scheduled Nomad listings refresh failed:", error.message);
     });
   }
-}, NOMAD_LISTINGS_CACHE_TTL_MS);
+}, NOMAD_LISTINGS_CACHE_TTL_MS).unref();
 
 const normalizeListingValue = (value) => String(value || "").trim().toLowerCase();
 const normalizeListingTypeKey = (value) =>

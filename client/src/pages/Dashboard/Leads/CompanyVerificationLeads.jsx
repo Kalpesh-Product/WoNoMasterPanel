@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { toast } from "sonner";
 import {
-  Search,
   Eye,
   ShieldCheck,
   Clock,
@@ -22,6 +21,7 @@ import {
   getPaymentInfo,
   getVerificationPlanLabel,
 } from "../../../constants/verificationTiers";
+import DataTable from "../../../components/Tables/DataTable";
 
 const STATUSES = ["pending", "approved", "rejected"];
 
@@ -280,180 +280,174 @@ const CompanyVerificationLeads = () => {
                 );
               })}
             </div>
-            <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-              <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col gap-3 bg-slate-50/50">
-                <div className="flex flex-wrap gap-1.5 overflow-x-auto">
+            <DataTable
+              rows={filtered}
+              rowKey={(lead) => lead._id}
+              minWidth={1000}
+              emptyText="No matching requests found."
+              emptyIcon={ShieldCheck}
+              searchValue={search}
+              onSearchChange={setSearch}
+              searchPlaceholder="Search name, email, business..."
+              filters={
+                <select
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                  aria-label="Filter by status"
+                  className={`rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium outline-none cursor-pointer focus:ring-2 focus:ring-[#2563EB]/20 ${
+                    statusFilter === "All"
+                      ? "border-slate-200/60 text-slate-600"
+                      : "border-[#2563EB]/40 text-[#2563EB]"
+                  }`}
+                >
                   {["All", ...STATUSES].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setStatusFilter(s)}
-                      className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-pmedium transition ${statusFilter === s ? "bg-[#2563EB] text-white shadow-sm" : "bg-slate-100 text-slate-500 hover:bg-slate-200"}`}
-                    >
-                      {s.charAt(0).toUpperCase() + s.slice(1)}
-                    </button>
+                    <option key={s} value={s}>
+                      {s === "All" ? "All status" : s.charAt(0).toUpperCase() + s.slice(1)}
+                    </option>
                   ))}
-                </div>
-                <div className="relative max-w-sm">
-                  <Search
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    size={15}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Search name, email, business..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                  />
-                </div>
-              </div>
-              {filtered.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                  <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                    <ShieldCheck size={28} />
-                  </div>
-                  <p className="text-slate-400 font-semibold font-pmedium">
-                    No matching requests found.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left min-w-[1000px]">
-                    <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                      <tr>
-                        <th className="px-5 py-4">Submitted By</th>
-                        <th className="px-5 py-4">Business</th>
-                        <th className="px-5 py-4">Plan</th>
-                        <th className="px-5 py-4">Status</th>
-                        <th className="px-5 py-4">Payment</th>
-                        <th className="px-5 py-4">Submitted</th>
-                        <th className="px-5 py-4 text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {filtered.map((lead) => {
-                        const statusVal = (
-                          lead.status || "pending"
-                        ).toLowerCase();
-                        return (
-                          <tr
-                            key={lead._id}
-                            className="hover:bg-slate-50/50 transition-colors group"
-                          >
-                            <td className="px-5 py-4">
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
-                                  {getInitials(lead.fullName)}
-                                </div>
-                                <div>
-                                  <p className="text-[12px] font-pmedium text-slate-900 truncate max-w-[160px]">
-                                    {lead.fullName || "--"}
-                                  </p>
-                                  <p className="text-[10px] font-pmedium text-slate-500 truncate max-w-[160px]">
-                                    {lead.email || ""}
-                                  </p>
-                                </div>
-                              </div>
-                            </td>
-                            <td
-                              className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[160px]"
-                              title={lead.businessName || lead.companyName}
-                            >
-                              {lead.businessName || lead.companyName || "--"}
-                            </td>
-                            <td className="px-5 py-4">
-                              <span className="inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
-                                {getVerificationPlanLabel(lead)}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4">
-                              <span
-                                className={`inline-block rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${statusPillClass(statusVal)}`}
-                              >
-                                {statusVal.charAt(0).toUpperCase() + statusVal.slice(1)}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4">
-                              {(() => {
-                                const paymentInfo = getPaymentInfo(lead);
-                                return (
-                                  <span
-                                    className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium whitespace-nowrap ${paymentInfo.tone}`}
-                                  >
-                                    {paymentInfo.label}
-                                  </span>
-                                );
-                              })()}
-                            </td>
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-600">
-                              {formatDate(lead.createdAt)}
-                            </td>
-                            <td className="px-5 py-4 text-center">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setViewLead(lead)}
-                                  title="View details"
-                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                >
-                                  <Eye size={15} strokeWidth={2.5} />
-                                </button>
-                                {statusVal === "pending" && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => requestApprove(lead)}
-                                      title="Approve"
-                                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-                                    >
-                                      <CheckCircle2 size={15} strokeWidth={2.5} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => requestReject(lead)}
-                                      title="Reject"
-                                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
-                                    >
-                                      <XCircle size={15} strokeWidth={2.5} />
-                                    </button>
-                                  </>
-                                )}
-                                {statusVal === "approved" && (
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      lead.paymentStatus === "paid" ||
-                                      sendPaymentLinkMutation.isPending
-                                    }
-                                    onClick={() =>
-                                      sendPaymentLinkMutation.mutate({
-                                        id: lead._id,
-                                        tier: lead.requestedTier,
-                                      })
-                                    }
-                                    title={
-                                      lead.paymentStatus === "paid"
-                                        ? lead.isFreePeriod
-                                          ? "Free period active — the host renews from HostPanel"
-                                          : "Already paid — see Payment column"
-                                        : "Send payment link"
-                                    }
-                                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-100 disabled:hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
-                                  >
-                                    <Send size={15} strokeWidth={2.5} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+                </select>
+              }
+              columns={[
+                {
+                  key: "submittedBy",
+                  header: "Submitted By",
+                  render: (lead) => (
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
+                        {getInitials(lead.fullName)}
+                      </div>
+                      <div>
+                        <p className="text-[12px] font-pmedium text-slate-900 truncate max-w-[160px]">
+                          {lead.fullName || "--"}
+                        </p>
+                        <p className="text-[10px] font-pmedium text-slate-500 truncate max-w-[160px]">
+                          {lead.email || ""}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "business",
+                  header: "Business",
+                  render: (lead) => (
+                    <div className="block truncate max-w-[160px]" title={lead.businessName || lead.companyName}>
+                      {lead.businessName || lead.companyName || "--"}
+                    </div>
+                  ),
+                },
+                {
+                  key: "plan",
+                  header: "Plan",
+                  render: (lead) => (
+                    <span className="inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
+                      {getVerificationPlanLabel(lead)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (lead) => {
+                    const statusVal = (
+                      lead.status || "pending"
+                    ).toLowerCase();
+                    return (
+                      <span
+                        className={`inline-block rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${statusPillClass(statusVal)}`}
+                      >
+                        {statusVal.charAt(0).toUpperCase() + statusVal.slice(1)}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "payment",
+                  header: "Payment",
+                  render: (lead) => (() => {
+                    const paymentInfo = getPaymentInfo(lead);
+                    return (
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium whitespace-nowrap ${paymentInfo.tone}`}
+                      >
+                        {paymentInfo.label}
+                      </span>
+                    );
+                  })(),
+                },
+                {
+                  key: "submitted",
+                  header: "Submitted",
+                  render: (lead) => (
+                    <div className="text-[11px]">
+                      {formatDate(lead.createdAt)}
+                    </div>
+                  ),
+                },
+              ]}
+              actions={(lead) => {
+                const statusVal = (
+                  lead.status || "pending"
+                ).toLowerCase();
+                return (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setViewLead(lead)}
+                      title="View details"
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                    >
+                      <Eye size={15} strokeWidth={2.5} />
+                    </button>
+                    {statusVal === "pending" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => requestApprove(lead)}
+                          title="Approve"
+                          className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                        >
+                          <CheckCircle2 size={15} strokeWidth={2.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => requestReject(lead)}
+                          title="Reject"
+                          className="p-1.5 bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40"
+                        >
+                          <XCircle size={15} strokeWidth={2.5} />
+                        </button>
+                      </>
+                    )}
+                    {statusVal === "approved" && (
+                      <button
+                        type="button"
+                        disabled={
+                          lead.paymentStatus === "paid" ||
+                          sendPaymentLinkMutation.isPending
+                        }
+                        onClick={() =>
+                          sendPaymentLinkMutation.mutate({
+                            id: lead._id,
+                            tier: lead.requestedTier,
+                          })
+                        }
+                        title={
+                          lead.paymentStatus === "paid"
+                            ? lead.isFreePeriod
+                              ? "Free period active — the host renews from HostPanel"
+                              : "Already paid — see Payment column"
+                            : "Send payment link"
+                        }
+                        className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-slate-100 disabled:hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                      >
+                        <Send size={15} strokeWidth={2.5} />
+                      </button>
+                    )}
+                  </>
+                );
+              }}
+            />
           </div>
         </PageFrame>
       </div>

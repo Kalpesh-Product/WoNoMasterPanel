@@ -217,8 +217,10 @@ export const TAB_OVERVIEWS = {
       },
       {
         key: "poc",
-        url: `${NOMADS_API_BASE_URL}/poc/poc`,
-        pick: pickArray,
+        url: `${NOMADS_API_BASE_URL}/poc/poc-counts`,
+        // One { createdAt } per contact, so cards, charts and range filters count them as rows.
+        pick: (res) =>
+          pickArray(res).flatMap(({ createdAt, count }) => Array(count).fill({ createdAt })),
       },
     ],
     cards: [

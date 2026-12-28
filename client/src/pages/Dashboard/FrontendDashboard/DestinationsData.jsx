@@ -9,7 +9,6 @@ import {
 import { useInfiniteQuery, useQuery, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  Search,
   Eye,
   EyeOff,
   ArrowLeft,
@@ -31,6 +30,7 @@ import {
   DESTINATION_SUMMARY_PAGE_SIZE as PAGE_SIZE,
   destinationSummaryQueryOptions,
 } from "./destinationSummaryQuery";
+import DataTable from "../../../components/Tables/DataTable";
 
 const BLOG_ENDPOINTS = [
   "/api/blogs",
@@ -321,6 +321,7 @@ const DestinationsData = () => {
   // detail-view's item search, which must not clobber (or be clobbered by)
   // the summary's destination search.
   const [detailSearchQuery, setDetailSearchQuery] = React.useState("");
+  const [debouncedDetailSearch, setDebouncedDetailSearch] = React.useState("");
   const loadMoreRef = useRef(null);
 
   const routeTab = React.useMemo(() => {
@@ -376,6 +377,13 @@ const DestinationsData = () => {
     );
     return () => clearTimeout(timeout);
   }, [searchQuery]);
+  useEffect(() => {
+    const timeout = setTimeout(
+      () => setDebouncedDetailSearch(detailSearchQuery.trim()),
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timeout);
+  }, [detailSearchQuery]);
 
   // Mirrors the summary search/filters into the URL so they're still there
   // after navigating to a detail/edit page (a different route, which
@@ -606,17 +614,15 @@ const DestinationsData = () => {
     hasNextPage: hasNextListingsPage,
     isFetchingNextPage: isFetchingNextListingsPage,
   } = useInfiniteQuery({
-    queryKey: ["destination-listings", selectedLocation, detailType, detailSearchQuery],
+    queryKey: ["destination-listings", selectedLocation, detailType, debouncedDetailSearch],
     initialPageParam: 1,
-    refetchInterval: (query) =>
-      query.state.data?.pages?.[0]?.isRefreshing ? 5000 : false,
     queryFn: async ({ pageParam }) => {
       const response = await axios.get("/api/hosts/destinations-data", {
         params: {
           tab: "listings",
           detailType,
           destination: selectedLocation,
-          search: detailSearchQuery.trim(),
+          search: debouncedDetailSearch,
           page: pageParam,
           limit: PAGE_SIZE,
         },
@@ -633,12 +639,6 @@ const DestinationsData = () => {
   const destinationListings = useMemo(
     () => destinationListingsData?.pages.flatMap((page) => page.items ?? []) ?? [],
     [destinationListingsData],
-  );
-  const isDetailListingsRefreshing = Boolean(
-    destinationListingsData?.pages?.[0]?.isRefreshing,
-  );
-  const isDetailListingsInitialLoading = Boolean(
-    destinationListingsData?.pages?.[0]?.isInitialLoading,
   );
 
   const detailLoadMoreRef = useRef(null);
@@ -1082,8 +1082,6 @@ const DestinationsData = () => {
         ? "venue"
         : null;
 
-  const detailColumnCount =
-    6 + (detailFourthField ? 1 : 0) + (detailType === "restaurant" ? 1 : 0);
 
   const addLabel =
     detailType === "blog"
@@ -1180,11 +1178,6 @@ const DestinationsData = () => {
                     ? "Overview of Nomad listing categories across all destinations."
                     : "Overview of content across all destinations like blogs, news, places, restaurants, and events."
                   : `Managing ${detailLabel.toLowerCase()} for ${selectedLocation}.`}
-                {currentView === "detail" && isListingDetail && isDetailListingsRefreshing && (
-                  <span className="ml-2 text-[10px] uppercase tracking-widest text-blue-500">
-                    Refreshing data…
-                  </span>
-                )}
               </p>
             </div>
             {currentView === "detail" && !isListingDetail && (
@@ -1247,298 +1240,268 @@ const DestinationsData = () => {
             </div>
           )}
 
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-            <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 bg-slate-50/50">
-              <div className="flex flex-col lg:flex-row items-stretch gap-2.5">
-                <div className="relative min-w-[220px] flex-[2]" data-tour="destinations-data-search">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                  <input
-                    type="text"
-                    placeholder={currentView === "summary" ? "Search destinations..." : `Search ${detailLabel.toLowerCase()}...`}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                    value={currentView === "summary" ? searchQuery : detailSearchQuery}
-                    onChange={(event) =>
-                      currentView === "summary"
-                        ? setSearchQuery(event.target.value)
-                        : setDetailSearchQuery(event.target.value)
-                    }
-                  />
+          {currentView === "summary" ? (
+            <DataTable
+              rows={summaryItems}
+              rowKey={(row) => `${row.country}-${row.destination}`}
+              loading={summaryItems.length === 0 && isSummaryWaiting}
+              emptyText={isSummaryError ? "Failed to load destinations." : "No destinations found."}
+              searchValue={searchQuery}
+              onSearchChange={setSearchQuery}
+              searchPlaceholder="Search destinations..."
+              searchWrapperProps={{ "data-tour": "destinations-data-search" }}
+              filters={
+                <div data-tour="destinations-data-filters" className="flex items-center gap-2">
+                  <select
+                    value={continentFilter}
+                    onChange={(event) => handleContinentFilterChange(event.target.value)}
+                    className={selectClassName}
+                  >
+                    <option value="">All Continents</option>
+                    {filterOptions.continents.map((continent) => (
+                      <option key={continent} value={continent}>{continent}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={countryFilter}
+                    onChange={(event) => handleCountryFilterChange(event.target.value)}
+                    className={selectClassName}
+                  >
+                    <option value="">All Countries</option>
+                    {filterOptions.countries.map((country) => (
+                      <option key={country} value={country}>{country}</option>
+                    ))}
+                  </select>
+                  <select
+                    value={stateFilter}
+                    onChange={(event) => setStateFilter(event.target.value)}
+                    className={selectClassName}
+                  >
+                    <option value="">All States</option>
+                    {filterOptions.states.map((state) => (
+                      <option key={state} value={state}>{state}</option>
+                    ))}
+                  </select>
                 </div>
-                {currentView === "summary" ? (
-                  <div data-tour="destinations-data-filters" className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-1 gap-2.5">
-                    <select
-                      value={continentFilter}
-                      onChange={(event) => handleContinentFilterChange(event.target.value)}
-                      className={selectClassName}
-                    >
-                      <option value="">All Continents</option>
-                      {filterOptions.continents.map((continent) => (
-                        <option key={continent} value={continent}>{continent}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={countryFilter}
-                      onChange={(event) => handleCountryFilterChange(event.target.value)}
-                      className={selectClassName}
-                    >
-                      <option value="">All Countries</option>
-                      {filterOptions.countries.map((country) => (
-                        <option key={country} value={country}>{country}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={stateFilter}
-                      onChange={(event) => setStateFilter(event.target.value)}
-                      className={selectClassName}
-                    >
-                      <option value="">All States</option>
-                      {filterOptions.states.map((state) => (
-                        <option key={state} value={state}>{state}</option>
-                      ))}
-                    </select>
-                  </div>
-                ) : null}
-              </div>
-              {/* {currentView === "summary" && summaryData ? (
-                <p className="mt-2 text-[10px] font-pmedium text-slate-400 uppercase tracking-widest">
-                  Showing {summaryItems.length} of {summaryTotal} destinations
-                </p>
-              ) : null} */}
-            </div>
-            <div className="overflow-x-auto flex-1">
-              {currentView === "detail" && isLoading ? (
-                <div className="p-6 space-y-4">
-                  {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-4 animate-pulse">
-                      <div className="h-3 bg-slate-200 rounded-full w-8" />
-                      <div className="h-3 bg-slate-200 rounded-full w-24" />
-                      <div className="h-3 bg-slate-200 rounded-full w-20" />
-                      <div className="h-3 bg-slate-200 rounded-full w-32" />
-                      <div className="h-3 bg-slate-200 rounded-full w-12 ml-auto" />
-                      <div className="h-3 bg-slate-200 rounded-full w-12" />
-                      <div className="h-3 bg-slate-200 rounded-full w-12" />
-                      <div className="h-3 bg-slate-200 rounded-full w-12" />
-                      <div className="h-3 bg-slate-200 rounded-full w-12" />
+              }
+              tableProps={{ "data-tour": "destinations-data-table", "aria-busy": isSummaryWaiting }}
+              columns={[
+                {
+                  key: "srNo",
+                  header: "Sr No",
+                  render: (row) => row.srNo,
+                },
+                {
+                  key: "continent",
+                  header: "Continent",
+                  render: (row) => row.continent,
+                },
+                {
+                  key: "country",
+                  header: "Country",
+                  render: (row) => row.country,
+                },
+                {
+                  key: "destination",
+                  header: "Destination",
+                  render: (row) => (
+                    <div className="text-[#0F172A] text-[13px]">
+                      {row.destination}
                     </div>
-                  ))}
-                </div>
-              ) : currentView === "summary" ? (
-                <table data-tour="destinations-data-table" aria-busy={isSummaryWaiting} className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                    <tr>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Sr No</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Continent</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Country</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Destination</th>
-                      {summaryColumns.map((column) => (
-                        <th
-                          key={column.countKey}
-                          className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center"
-                        >
-                          {column.label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {summaryItems.length === 0 && !isSummaryWaiting ? (
-                      <tr>
-                        <td colSpan={4 + summaryColumns.length} className="text-center py-20 text-slate-400 font-pmedium">
-                          {isSummaryError ? (
-                            "Failed to load destinations."
-                          ) : (
-                            "No destinations found."
-                          )}
-                        </td>
-                      </tr>
+                  ),
+                },
+                ...summaryColumns.map((column, columnIndex) => ({
+                  key: column.countKey,
+                  header: column.label,
+                  align: "center",
+                  render: (row, index) =>
+                    column.type ? (
+                      <button
+                        className="text-blue-600 hover:underline font-pmedium"
+                        data-tour={index === 0 && columnIndex === 0 ? "destinations-data-count-button" : undefined}
+                        onClick={() => handleViewDetail(row.destination, column.type)}
+                      >
+                        {row[column.countKey] || 0}
+                      </button>
                     ) : (
-                      summaryItems.map((row, index) => (
-                        <tr key={`${row.country}-${row.destination}`} className="hover:bg-slate-50/50 transition-colors group">
-                          <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{row.srNo}</td>
-                          <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{row.continent}</td>
-                          <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{row.country}</td>
-                          <td className="px-5 py-4 align-top font-pmedium text-[#0F172A] text-[13px]">{row.destination}</td>
-                          {summaryColumns.map((column, columnIndex) => (
-                            <td key={column.countKey} className="px-5 py-4 align-top text-center">
-                              {column.type ? (
-                                <button
-                                  className="text-blue-600 hover:underline font-pmedium"
-                                  data-tour={index === 0 && columnIndex === 0 ? "destinations-data-count-button" : undefined}
-                                  onClick={() => handleViewDetail(row.destination, column.type)}
-                                >
-                                  {row[column.countKey] || 0}
-                                </button>
-                              ) : (
-                                <span className="font-pmedium text-slate-700">{row[column.countKey] || 0}</span>
-                              )}
-                            </td>
-                          ))}
-                        </tr>
-                      ))
-                    )}
-                    {hasNextPage ? (
-                      <tr ref={loadMoreRef}>
-                        <td colSpan={4 + summaryColumns.length} className="py-4 text-center">
-                          {isSummaryNextPageError && !isSummaryFetching && (
-                            <button
-                              type="button"
-                              onClick={() => fetchNextPage({ cancelRefetch: false })}
-                              className="text-xs font-pmedium text-blue-700 hover:underline"
-                            >
-                              Retry loading more destinations
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              ) : (
-                <table data-tour="destinations-data-detail-table" className="w-full text-left border-collapse">
-                  <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                    <tr>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Sr No</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Name</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" || isListingDetail ? "Type" : detailType === "restaurant" ? "Type" : detailType === "blog" || detailType === "news" ? "Author" : "Category"}</th>
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{isListingDetail ? "Location" : detailType === "event" ? "Month" : detailType === "blog" || detailType === "news" ? "Source" : "Rating"}</th>
-                      {detailFourthField && (
-                        <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">{detailType === "event" ? "Venue" : "Address"}</th>
+                      row[column.countKey] || 0
+                    ),
+                })),
+              ]}
+            />
+          ) : (
+            <DataTable
+              rows={filteredDetailData}
+              rowKey={(item, index) => item._id || item.businessId || `${item.companyId}-${index}`}
+              loading={isLoading}
+              emptyText={`No ${detailLabel.toLowerCase()} found.`}
+              searchValue={detailSearchQuery}
+              onSearchChange={setDetailSearchQuery}
+              searchPlaceholder={`Search ${detailLabel.toLowerCase()}...`}
+              searchWrapperProps={{ "data-tour": "destinations-data-search" }}
+              tableProps={{ "data-tour": "destinations-data-detail-table" }}
+              columns={[
+                {
+                  key: "srNo",
+                  header: "Sr No",
+                  render: (item, index) => index + 1,
+                },
+                {
+                  key: "name",
+                  header: "Name",
+                  render: (item) => (
+                    <div className="block text-[#0F172A] text-[13px] truncate max-w-[200px]" title={detailNameValue(item)}>
+                      {detailNameValue(item)}
+                    </div>
+                  ),
+                },
+                {
+                  key: "col2",
+                  header: detailType === "event" || isListingDetail ? "Type" : detailType === "restaurant" ? "Type" : detailType === "blog" || detailType === "news" ? "Author" : "Category",
+                  render: (item) => item[detailSecondaryField] || "-",
+                },
+                {
+                  key: "col3",
+                  header: isListingDetail ? "Location" : detailType === "event" ? "Month" : detailType === "blog" || detailType === "news" ? "Source" : "Rating",
+                  render: (item) => detailThirdValue(item),
+                },
+                ...(detailFourthField
+                  ? [{
+                    key: "col4",
+                    header: detailType === "event" ? "Venue" : "Address",
+                    render: (item) => (
+                      <div className="block truncate max-w-[200px]" title={item[detailFourthField] || "-"}>
+                        {item[detailFourthField] || "-"}
+                      </div>
+                    ),
+                  }]
+                  : []),
+                {
+                  key: "status",
+                  header: "Status",
+                  align: "center",
+                  render: (item) => (
+                    <span className={statusPillClass(item.isActive === false ? "Inactive" : "Active")}>
+                      {item.isActive === false ? "Inactive" : "Active"}
+                    </span>
+                  ),
+                },
+                ...(detailType === "restaurant"
+                  ? [{
+                    key: "visibility",
+                    header: "Visibility",
+                    align: "center",
+                    render: (item) => (
+                      <span className={statusPillClass(item.isPublic === true ? "Active" : "")}>
+                        {item.isPublic === true ? "Public" : "Private"}
+                      </span>
+                    ),
+                  }]
+                  : []),
+              ]}
+              actionsHeader="Actions"
+              actions={(item, index) => (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      isListingDetail
+                        ? editListing(item)
+                        : navigate(
+                            `/dashboard/destinations-data/${encodeURIComponent(selectedLocation)}-${detailType}/edit${buildSummaryFilterQuery()}`,
+                            {
+                              state: {
+                                item,
+                                type: detailType,
+                                destinations: availableDestinations,
+                              },
+                            },
+                          )
+                    }
+                    title="Edit"
+                    data-tour={index === 0 ? "destinations-data-action-edit" : undefined}
+                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+                  >
+                    <Edit3 size={15} strokeWidth={2.5} />
+                  </button>
+                  {!isListingDetail && (
+                    <button
+                      type="button"
+                      disabled={isTogglePending}
+                      onClick={() =>
+                        toggleStatus({
+                          id: item._id,
+                          currentStatus: item.isActive !== false,
+                          itemType: detailType,
+                        })
+                      }
+                      title={item.isActive !== false ? "Mark as inactive" : "Mark as active"}
+                      data-tour={index === 0 ? "destinations-data-action-toggle" : undefined}
+                      className={`p-1.5 rounded-lg transition-all disabled:opacity-50 ${
+                        item.isActive !== false
+                          ? "bg-rose-50 text-rose-600 hover:bg-rose-100"
+                          : "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+                      }`}
+                    >
+                      {item.isActive !== false ? (
+                        <XCircle size={15} />
+                      ) : (
+                        <CheckCircle2 size={15} />
                       )}
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Status</th>
-                      {detailType === "restaurant" && (
-                        <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Visibility</th>
+                    </button>
+                  )}
+                  {detailType === "restaurant" && (
+                    <button
+                      type="button"
+                      disabled={isTogglePending}
+                      onClick={() =>
+                        toggleStatus({
+                          id: item._id,
+                          currentStatus: item.isPublic === true,
+                          itemType: detailType,
+                          field: "isPublic",
+                        })
+                      }
+                      title={item.isPublic === true ? "Make private (Wono users only)" : "Make public (everyone)"}
+                      className={`p-1.5 rounded-lg transition-all disabled:opacity-50 ${
+                        item.isPublic === true
+                          ? "bg-blue-50 text-blue-600 hover:bg-blue-100"
+                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                      }`}
+                    >
+                      {item.isPublic === true ? (
+                        <Eye size={15} />
+                      ) : (
+                        <EyeOff size={15} />
                       )}
-                      <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredDetailData.length === 0 ? (
-                      <tr>
-                        <td colSpan={detailColumnCount} className="text-center py-20 text-slate-400 font-pmedium">
-                          {isListingDetail && isDetailListingsInitialLoading
-                            ? "Preparing listings… this can take a moment on first load."
-                            : `No ${detailLabel.toLowerCase()} found.`}
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredDetailData.map((item, index) => (
-                        <tr key={item._id || item.businessId || `${item.companyId}-${index}`} className="hover:bg-slate-50/50 transition-colors group">
-                          <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{index + 1}</td>
-                          <td title={detailNameValue(item)} className="px-5 py-4 align-top font-pmedium text-[#0F172A] text-[13px] truncate max-w-[200px]">{detailNameValue(item)}</td>
-                          <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{item[detailSecondaryField] || "-"}</td>
-                          <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{detailThirdValue(item)}</td>
-                          {detailFourthField && (
-                            <td title={item[detailFourthField] || "-"} className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 truncate max-w-[200px]">{item[detailFourthField] || "-"}</td>
-                          )}
-                          <td className="px-5 py-4 align-top text-center">
-                            <span className={statusPillClass(item.isActive === false ? "Inactive" : "Active")}>
-                              {item.isActive === false ? "Inactive" : "Active"}
-                            </span>
-                          </td>
-                          {detailType === "restaurant" && (
-                            <td className="px-5 py-4 align-top text-center">
-                              <span className={statusPillClass(item.isPublic === true ? "Active" : "")}>
-                                {item.isPublic === true ? "Public" : "Private"}
-                              </span>
-                            </td>
-                          )}
-                          <td className="px-5 py-4 align-top text-center whitespace-nowrap">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  isListingDetail
-                                    ? editListing(item)
-                                    : navigate(
-                                        `/dashboard/destinations-data/${encodeURIComponent(selectedLocation)}-${detailType}/edit${buildSummaryFilterQuery()}`,
-                                        {
-                                          state: {
-                                            item,
-                                            type: detailType,
-                                            destinations: availableDestinations,
-                                          },
-                                        },
-                                      )
-                                }
-                                title="Edit"
-                                data-tour={index === 0 ? "destinations-data-action-edit" : undefined}
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                              >
-                                <Edit3 size={15} strokeWidth={2.5} />
-                              </button>
-                              {!isListingDetail && (
-                                <button
-                                  type="button"
-                                  disabled={isTogglePending}
-                                  onClick={() =>
-                                    toggleStatus({
-                                      id: item._id,
-                                      currentStatus: item.isActive !== false,
-                                      itemType: detailType,
-                                    })
-                                  }
-                                  title={item.isActive !== false ? "Mark as inactive" : "Mark as active"}
-                                  data-tour={index === 0 ? "destinations-data-action-toggle" : undefined}
-                                  className={`p-1.5 rounded-lg transition-all disabled:opacity-50 ${
-                                    item.isActive !== false
-                                      ? "bg-rose-50 text-rose-600 hover:bg-rose-100"
-                                      : "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-                                  }`}
-                                >
-                                  {item.isActive !== false ? (
-                                    <XCircle size={15} />
-                                  ) : (
-                                    <CheckCircle2 size={15} />
-                                  )}
-                                </button>
-                              )}
-                              {detailType === "restaurant" && (
-                                <button
-                                  type="button"
-                                  disabled={isTogglePending}
-                                  onClick={() =>
-                                    toggleStatus({
-                                      id: item._id,
-                                      currentStatus: item.isPublic === true,
-                                      itemType: detailType,
-                                      field: "isPublic",
-                                    })
-                                  }
-                                  title={item.isPublic === true ? "Make private (Wono users only)" : "Make public (everyone)"}
-                                  className={`p-1.5 rounded-lg transition-all disabled:opacity-50 ${
-                                    item.isPublic === true
-                                      ? "bg-blue-50 text-blue-600 hover:bg-blue-100"
-                                      : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                                  }`}
-                                >
-                                  {item.isPublic === true ? (
-                                    <Eye size={15} />
-                                  ) : (
-                                    <EyeOff size={15} />
-                                  )}
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                    {isListingDetail && hasNextListingsPage ? (
-                      <tr ref={detailLoadMoreRef}>
-                        <td colSpan={detailColumnCount} className="py-4 text-center">
-                          {isFetchingNextListingsPage ? (
-                            <span className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
-                              Loading more listings...
-                            </span>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
+                    </button>
+                  )}
+                </>
+              )}
+            />
+          )}
+          {currentView === "summary" && hasNextPage ? (
+            <div ref={loadMoreRef} className="py-4 text-center">
+              {isSummaryNextPageError && !isSummaryFetching && (
+                <button
+                  type="button"
+                  onClick={() => fetchNextPage({ cancelRefetch: false })}
+                  className="text-xs font-pmedium text-blue-700 hover:underline"
+                >
+                  Retry loading more destinations
+                </button>
               )}
             </div>
-          </div>
+          ) : null}
+          {currentView === "detail" && isListingDetail && hasNextListingsPage ? (
+            <div ref={detailLoadMoreRef} className="py-4 text-center">
+              {isFetchingNextListingsPage ? (
+                <span role="status" className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
+                  Loading more listings...
+                </span>
+              ) : null}
+            </div>
+          ) : null}
 
           {hasError && (
             <p className="pt-3 text-sm text-red-500">

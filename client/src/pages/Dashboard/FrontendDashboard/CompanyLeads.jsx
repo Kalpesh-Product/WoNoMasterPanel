@@ -6,7 +6,6 @@ import {
   FileText,
   Mail,
   Phone,
-  Search,
   Sparkles,
   Target,
   Users,
@@ -18,6 +17,7 @@ import { useSelector } from "react-redux";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import PageFrame from "../../../components/Pages/PageFrame";
 import { statusPillClass } from "../../../lib/status-pill";
+import DataTable from "../../../components/Tables/DataTable";
 
 const MASTER_STATUSES = ["Pending", "Contacted", "Rejected", "Closed"];
 
@@ -206,109 +206,106 @@ export default function CompanyLeads({
           </div>
 
           {/* TABLE */}
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-            <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
-              {/* STATUS FILTER PILLS */}
-              <div className="w-full overflow-x-auto mb-3 [&::-webkit-scrollbar]:hidden">
-                <div className="flex items-center gap-1.5 overflow-x-auto">
-                  <button onClick={() => setStageFilter("All")}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${stageFilter === "All" ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200" : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"}`}
-                  >All</button>
-                  {MASTER_STATUSES.map((status) => {
-                    return (
-                      <button key={status} onClick={() => setStageFilter(status)}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${stageFilter === status ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200" : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"}`}
-                      >{status}</button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div />
-              <div className="flex items-center gap-3 w-full xl:w-auto flex-wrap sm:flex-nowrap">
-                <div className="relative flex-1 min-w-[180px]">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                  <input type="text" placeholder="Search by name, email, phone..."
-                    value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400" />
-                </div>
-              </div>
-            </div>
-
-            {visibleLeads.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400"><Target size={28} /></div>
-                <p className="text-slate-400 font-semibold">No matching {isNomadsScope ? "Nomads" : "website"} leads found.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto flex-1">
-                <table className="w-full text-left min-w-[900px]">
-                  <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                    <tr>
-                      <th className="px-5 py-4">Lead Names</th>
-                      <th className="px-5 py-4">Contact</th>
-                      <th className="px-5 py-4">Source</th>
-                      <th className="px-5 py-4">Product</th>
-                      <th className="px-5 py-4">Master Status</th>
-                      <th className="px-5 py-4">Host Panel User Status</th>
-                      <th className="px-5 py-4">Received Date</th>
-                      <th className="px-5 py-4 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100/60">
-                    {visibleLeads.map((lead) => {
-                      return (
-                        <tr key={lead._id} className="hover:bg-slate-50/50 transition-colors group">
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2.5">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(lead.fullName)}</div>
-                              <div>
-                                <p className="text-[12px] font-pmedium text-slate-900">{lead.fullName}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="space-y-0.5 text-[12px] font-pmedium text-slate-600">
-                              <p className="flex items-center gap-1.5"><Phone size={11} className="text-slate-400" /> {lead.mobileNumber || "Not shared"}</p>
-                              <p className="flex items-center gap-1.5"><Mail size={11} className="text-slate-400" /> {lead.email || "Not shared"}</p>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-700">{lead.source || (isNomadsScope ? "Nomad" : "Website")}</span></td>
-                          <td className="px-5 py-4">
-                            {(() => {
-                              const pt = (lead.productType || "").trim();
-                              const v = (lead.vertical || "").trim();
-                              const product = pt && pt.toLowerCase() !== "co-working" ? pt : (v && v.toLowerCase() !== "co-working" ? v : "co-working");
-                              return <p className="text-[12px] font-pmedium text-slate-700">{product}</p>;
-                            })()}
-                          </td>
-                          <td className="px-5 py-4">
-                            <span className={statusPillClass(lead.status || "Pending")}>
-                              {lead.status || "Pending"}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <span className={statusPillClass(lead.hostPanelStatus || "Pending")}>
-                              {lead.hostPanelStatus || "Pending"}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <p className="text-[12px] font-pmedium text-slate-700">{formatDateLabel(lead.recievedDate || lead.createdAt)}</p>
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button type="button" onClick={() => setSelectedLeadId(lead._id)}
-                                title="View details" aria-label={`View details for ${lead.fullName}`}
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"><Eye size={15} strokeWidth={2.5} aria-hidden="true" /></button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+          <DataTable
+            rows={visibleLeads}
+            rowKey={(lead) => lead._id}
+            minWidth={900}
+            emptyText={`No matching ${isNomadsScope ? "Nomads" : "website"} leads found.`}
+            emptyIcon={Target}
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search by name, email, phone..."
+            filters={
+              <select
+                value={stageFilter}
+                onChange={(event) => setStageFilter(event.target.value)}
+                aria-label="Filter by status"
+                className={`rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium outline-none cursor-pointer focus:ring-2 focus:ring-[#2563EB]/20 ${
+                  stageFilter === "All"
+                    ? "border-slate-200/60 text-slate-600"
+                    : "border-[#2563EB]/40 text-[#2563EB]"
+                }`}
+              >
+                <option value="All">All status</option>
+                {MASTER_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+            }
+            columns={[
+              {
+                key: "leadNames",
+                header: "Lead Names",
+                render: (lead) => (
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(lead.fullName)}</div>
+                    <div>
+                      <p className="text-[12px] font-pmedium text-slate-900">{lead.fullName}</p>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: "contact",
+                header: "Contact",
+                render: (lead) => (
+                  <div className="space-y-0.5 text-[12px] font-pmedium text-slate-600">
+                    <p className="flex items-center gap-1.5"><Phone size={11} className="text-slate-400" /> {lead.mobileNumber || "Not shared"}</p>
+                    <p className="flex items-center gap-1.5"><Mail size={11} className="text-slate-400" /> {lead.email || "Not shared"}</p>
+                  </div>
+                ),
+              },
+              {
+                key: "source",
+                header: "Source",
+                render: (lead) => (
+                  <span className="text-[12px] font-pmedium text-slate-700">{lead.source || (isNomadsScope ? "Nomad" : "Website")}</span>
+                ),
+              },
+              {
+                key: "product",
+                header: "Product",
+                render: (lead) => (() => {
+                  const pt = (lead.productType || "").trim();
+                  const v = (lead.vertical || "").trim();
+                  const product = pt && pt.toLowerCase() !== "co-working" ? pt : (v && v.toLowerCase() !== "co-working" ? v : "co-working");
+                  return <p className="text-[12px] font-pmedium text-slate-700">{product}</p>;
+                })(),
+              },
+              {
+                key: "masterStatus",
+                header: "Master Status",
+                render: (lead) => (
+                  <span className={statusPillClass(lead.status || "Pending")}>
+                    {lead.status || "Pending"}
+                  </span>
+                ),
+              },
+              {
+                key: "hostPanelUserStatus",
+                header: "Host Panel User Status",
+                render: (lead) => (
+                  <span className={statusPillClass(lead.hostPanelStatus || "Pending")}>
+                    {lead.hostPanelStatus || "Pending"}
+                  </span>
+                ),
+              },
+              {
+                key: "receivedDate",
+                header: "Received Date",
+                render: (lead) => (
+                  <p className="text-[12px] font-pmedium text-slate-700">{formatDateLabel(lead.recievedDate || lead.createdAt)}</p>
+                ),
+              },
+            ]}
+            actions={(lead) => (
+              <button type="button" onClick={() => setSelectedLeadId(lead._id)}
+                title="View details" aria-label={`View details for ${lead.fullName}`}
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"><Eye size={15} strokeWidth={2.5} aria-hidden="true" /></button>
             )}
-          </div>
+          />
 
           {/* DETAIL MODAL */}
           {selectedLead && (

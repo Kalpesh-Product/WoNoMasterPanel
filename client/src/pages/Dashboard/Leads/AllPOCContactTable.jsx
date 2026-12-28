@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { NOMADS_API_BASE_URL } from "../../../constants/api";
 import { Users, Mail, Building2 } from "lucide-react";
@@ -7,21 +7,49 @@ import dayjs from "dayjs";
 import { AllPOCContactTableSkeleton } from "../../../components/ui/Skeleton";
 import DataTable from "../../../components/Tables/DataTable";
 
+const PAGE_SIZE = 25;
+const SEARCH_DEBOUNCE_MS = 700;
+
 const AllPOCContactTable = () => {
   const axios = useAxiosPrivate();
   const [search, setSearch] = useState("");
 
-  const { data = [], isPending } = useQuery({
-    queryKey: ["poc"],
-    queryFn: async () => {
-      const response = await axios.get(`${NOMADS_API_BASE_URL}/poc/poc`);
-      return response?.data || [];
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const loadMoreRef = useRef(null);
+
+  useEffect(() => {
+    const timer = setTimeout(
+      () => setDebouncedSearch(search.trim()),
+      SEARCH_DEBOUNCE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const {
+    data,
+    isPending,
+    isError,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useInfiniteQuery({
+    queryKey: ["poc", debouncedSearch],
+    initialPageParam: 1,
+    queryFn: async ({ pageParam }) => {
+      const response = await axios.get(`${NOMADS_API_BASE_URL}/poc/poc`, {
+        params: { page: pageParam, limit: PAGE_SIZE, search: debouncedSearch },
+      });
+      return response.data;
     },
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    // Keep the current rows on screen while a new search loads.
+    placeholderData: (previousData) => previousData,
   });
 
-  const transformed = useMemo(
+  const firstPage = data?.pages[0];
+  const rows = useMemo(
     () =>
-      data.map((item) => ({
+      (data?.pages.flatMap((page) => page.items) ?? []).map((item) => ({
         ...item,
         companyName: item?.company?.companyName || "--",
         submittedAt: dayjs(item.createdAt).format("MMM DD, YYYY"),
@@ -29,27 +57,40 @@ const AllPOCContactTable = () => {
     [data],
   );
 
-  const filtered = useMemo(() => {
-    if (!search.trim()) return transformed;
-    const q = search.toLowerCase();
-    return transformed.filter((row) =>
-      [row.name, row.companyName, row.designation, row.email]
-        .filter(Boolean)
-        .some((v) => String(v).toLowerCase().includes(q)),
+  useEffect(() => {
+    const node = loadMoreRef.current;
+    if (!node || !hasNextPage) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && !isFetchingNextPage) {
+          fetchNextPage();
+        }
+      },
+      { rootMargin: "200px" },
     );
-  }, [transformed, search]);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, rows.length]);
 
   if (isPending) {
     return <AllPOCContactTableSkeleton />;
+  }
+
+  if (isError && !rows.length) {
+    return (
+      <div className="rounded-2xl border border-slate-100 bg-white py-16 text-center text-sm font-semibold text-red-500">
+        Failed to load POC contacts.
+      </div>
+    );
   }
 
   return (
     <div className="flex flex-col gap-4 text-slate-700 font-sans">
       <div data-tour="poc-quick-stats" className="grid grid-cols-2 md:grid-cols-3 gap-3 shrink-0">
         {[
-          { label: "Total POCs", value: data.length, icon: Users, accent: "border-l-slate-400", textColor: "text-slate-500", bgColor: "bg-slate-50" },
-          { label: "Companies", value: new Set(transformed.map((r) => r.companyName).filter((v) => v && v !== "--")).size, icon: Building2, accent: "border-l-amber-500", textColor: "text-amber-600", bgColor: "bg-amber-50" },
-          { label: "Showing", value: filtered.length, icon: Mail, accent: "border-l-emerald-500", textColor: "text-emerald-600", bgColor: "bg-emerald-50" },
+          { label: "Total POCs", value: firstPage?.counts?.pocs ?? 0, icon: Users, accent: "border-l-slate-400", textColor: "text-slate-500", bgColor: "bg-slate-50" },
+          { label: "Companies", value: firstPage?.counts?.companies ?? 0, icon: Building2, accent: "border-l-amber-500", textColor: "text-amber-600", bgColor: "bg-amber-50" },
+          { label: "Showing", value: firstPage?.total ?? 0, icon: Mail, accent: "border-l-emerald-500", textColor: "text-emerald-600", bgColor: "bg-emerald-50" },
         ].map((s) => {
           const Icon = s.icon;
           return (
@@ -65,7 +106,7 @@ const AllPOCContactTable = () => {
       </div>
 
       <DataTable
-        rows={filtered}
+        rows={rows}
         rowKey={(row, index) => row._id || index}
         minWidth={900}
         searchValue={search}
@@ -122,6 +163,15 @@ const AllPOCContactTable = () => {
           },
         ]}
       />
+
+      {hasNextPage ? (
+        <div
+          ref={loadMoreRef}
+          className="flex items-center justify-center py-3 text-[11px] font-pmedium uppercase tracking-widest text-slate-400"
+        >
+          {isFetchingNextPage ? "Loading more contacts..." : "Scroll to load more"}
+        </div>
+      ) : null}
     </div>
   );
 };

@@ -2,11 +2,12 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import humanDate from "../../../utils/humanDateForamt";
-import { Search, Eye, X, Shield, Building2, UserCheck, Calendar } from "lucide-react";
+import { Eye, X, Shield, Building2, UserCheck, Calendar } from "lucide-react";
 import PageFrame from "../../../components/Pages/PageFrame";
 import dayjs from "dayjs";
 import isSameOrAfter from "dayjs/plugin/isSameOrAfter";
 import isSameOrBefore from "dayjs/plugin/isSameOrBefore";
+import DataTable from "../../../components/Tables/DataTable";
 
 dayjs.extend(isSameOrAfter);
 dayjs.extend(isSameOrBefore);
@@ -131,89 +132,124 @@ const ModuleAccessLogs = () => {
             })}
           </div>
 
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-            <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col gap-3 bg-slate-50/50">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                  <input type="text" placeholder="Search panel, company, target, workspace..." value={search} onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400" />
+          <DataTable
+            rows={filtered}
+            rowKey={(row) => row._id || row.srNo}
+            minWidth={1100}
+            emptyText="No logs found."
+            emptyIcon={Shield}
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search panel, company, target, workspace..."
+            filters={
+              <div data-tour="module-access-logs-date-filter" className="flex items-center gap-2">
+                <div className="relative">
+                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+                  <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
+                    className="pl-8 pr-3 py-2 bg-white border border-slate-200/60 rounded-lg text-[11px] font-pmedium text-slate-700 focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all" />
                 </div>
-                <div data-tour="module-access-logs-date-filter" className="flex items-center gap-2">
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
-                    <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
-                      className="pl-8 pr-3 py-2 bg-white border border-slate-200/60 rounded-lg text-[11px] font-pmedium text-slate-700 focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all" />
-                  </div>
-                  <span className="text-slate-400 text-[11px]">to</span>
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
-                    <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
-                      className="pl-8 pr-3 py-2 bg-white border border-slate-200/60 rounded-lg text-[11px] font-pmedium text-slate-700 focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all" />
-                  </div>
-                  {(dateFrom || dateTo) && (
-                    <button onClick={() => { setDateFrom(""); setDateTo(""); }}
-                      className="px-2.5 py-1.5 text-[10px] font-pmedium text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">Clear</button>
-                  )}
+                <span className="text-slate-400 text-[11px]">to</span>
+                <div className="relative">
+                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+                  <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
+                    className="pl-8 pr-3 py-2 bg-white border border-slate-200/60 rounded-lg text-[11px] font-pmedium text-slate-700 focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all" />
                 </div>
+                {(dateFrom || dateTo) && (
+                  <button onClick={() => { setDateFrom(""); setDateTo(""); }}
+                    className="px-2.5 py-1.5 text-[10px] font-pmedium text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors">Clear</button>
+                )}
               </div>
-            </div>
-
-            {filtered.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400"><Shield size={28} /></div>
-                <p className="text-slate-400 font-semibold font-pmedium">No logs found.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto flex-1">
-                <table data-tour="module-access-logs-table" className="w-full text-left min-w-[1100px]">
-                  <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                    <tr>
-                      <th className="px-5 py-4">#</th>
-                      <th className="px-5 py-4">Panel</th>
-                      <th className="px-5 py-4">Host Company</th>
-                      <th className="px-5 py-4">Given By</th>
-                      <th className="px-5 py-4">Target</th>
-                      <th className="px-5 py-4">Workspace</th>
-                      <th className="px-5 py-4 text-center">Enabled</th>
-                      <th className="px-5 py-4 text-center">Disabled</th>
-                      <th className="px-5 py-4">Date</th>
-                      <th className="px-5 py-4 text-center">View</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100/60">
-                    {filtered.map((row) => (
-                      <tr key={row._id || row.srNo} className="hover:bg-slate-50/50 transition-colors group">
-                        <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">{row.srNo}</td>
-                        <td className="px-5 py-4">
-                          <span className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${row.panel === "Host Panel" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"}`}>
-                            {row.panel}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[160px]">{row.hostCompany}</td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[160px]">{row.givenBy}</td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[140px]">{row.target}</td>
-                        <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[140px]">{row.workspace}</td>
-                        <td className="px-5 py-4 text-center">
-                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 text-[11px] font-pmedium">{row.enabledCount}</span>
-                        </td>
-                        <td className="px-5 py-4 text-center">
-                          <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-50 text-amber-600 text-[11px] font-pmedium">{row.disabledCount}</span>
-                        </td>
-                        <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500 whitespace-nowrap">{row.date}</td>
-                        <td className="px-5 py-4 text-center">
-                          <button type="button" data-tour="module-access-logs-view-button" onClick={() => setSelectedRow(row)}
-                            className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all">
-                            <Eye size={15} strokeWidth={2.5} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            }
+            tableProps={{ "data-tour": "module-access-logs-table" }}
+            columns={[
+              {
+                key: "serial",
+                header: "#",
+                render: (row) => (
+                  <div className="text-[11px] text-slate-500">
+                    {row.srNo}
+                  </div>
+                ),
+              },
+              {
+                key: "panel",
+                header: "Panel",
+                render: (row) => (
+                  <span className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${row.panel === "Host Panel" ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"}`}>
+                    {row.panel}
+                  </span>
+                ),
+              },
+              {
+                key: "hostCompany",
+                header: "Host Company",
+                render: (row) => (
+                  <div className="block truncate max-w-[160px]">
+                    {row.hostCompany}
+                  </div>
+                ),
+              },
+              {
+                key: "givenBy",
+                header: "Given By",
+                render: (row) => (
+                  <div className="block truncate max-w-[160px]">
+                    {row.givenBy}
+                  </div>
+                ),
+              },
+              {
+                key: "target",
+                header: "Target",
+                render: (row) => (
+                  <div className="block truncate max-w-[140px]">
+                    {row.target}
+                  </div>
+                ),
+              },
+              {
+                key: "workspace",
+                header: "Workspace",
+                render: (row) => (
+                  <div className="block truncate max-w-[140px]">
+                    {row.workspace}
+                  </div>
+                ),
+              },
+              {
+                key: "enabled",
+                header: "Enabled",
+                align: "center",
+                render: (row) => (
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 text-[11px] font-pmedium">{row.enabledCount}</span>
+                ),
+              },
+              {
+                key: "disabled",
+                header: "Disabled",
+                align: "center",
+                render: (row) => (
+                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-50 text-amber-600 text-[11px] font-pmedium">{row.disabledCount}</span>
+                ),
+              },
+              {
+                key: "date",
+                header: "Date",
+                render: (row) => (
+                  <div className="text-[11px] text-slate-500">
+                    {row.date}
+                  </div>
+                ),
+              },
+            ]}
+            actionsHeader="View"
+            actions={(row) => (
+              <button type="button" data-tour="module-access-logs-view-button" onClick={() => setSelectedRow(row)}
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all">
+                <Eye size={15} strokeWidth={2.5} />
+              </button>
             )}
-          </div>
+          />
         </div>
       </PageFrame>
 

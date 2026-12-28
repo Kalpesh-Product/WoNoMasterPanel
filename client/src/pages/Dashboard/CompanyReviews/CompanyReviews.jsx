@@ -9,7 +9,6 @@ import {
   Eye,
   EyeOff,
   FileText,
-  Search,
   Sparkles,
   Star,
   Target,
@@ -19,6 +18,7 @@ import {
 import { format, isValid } from "date-fns";
 import { toast } from "sonner";
 import PageFrame from "../../../components/Pages/PageFrame";
+import DataTable from "../../../components/Tables/DataTable";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import useAuth from "../../../hooks/useAuth";
 import { statusPillClass } from "../../../lib/status-pill";
@@ -87,6 +87,14 @@ const formatNomadsType = (value) => {
   return labels[normalized] || (value ? String(value) : "—");
 };
 
+const getRestaurantName = (review) => review.restaurant?.restaurantName || review.businessName || "—";
+
+// Set drops repeats such as city "Goa" in state "Goa".
+const getRestaurantLocation = (review) => {
+  const { city, state, country } = review.restaurant || {};
+  return [...new Set([city, state, country].filter(Boolean))].join(", ") || "—";
+};
+
 const StarRating = ({ count }) => {
   const n = Number(count);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 5)
@@ -133,6 +141,74 @@ const getReviewerActionByName = (review) => {
     return extractName(review?.rejectedByName) || extractActionUserName(review?.rejectedBy) || "—";
   }
   return "—";
+};
+
+const COLUMNS = {
+  reviewer: {
+    key: "reviewer",
+    header: "Reviewer",
+    render: (review) => {
+      const name = review.name || review.reviewerName;
+      return (
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
+            {getInitials(name)}
+          </div>
+          <span className="block max-w-[180px] truncate text-slate-900" title={name}>{name || "—"}</span>
+        </div>
+      );
+    },
+  },
+  rating: {
+    key: "rating",
+    header: "Rating",
+    render: (review) => <StarRating count={review.starCount || review.rating || review.ratingValue} />,
+  },
+  description: {
+    key: "description",
+    header: "Description",
+    render: (review) => {
+      const text = review.description || review.review;
+      return <span className="block max-w-[220px] truncate" title={text}>{text || "—"}</span>;
+    },
+  },
+  source: { key: "source", header: "Source", render: (review) => review.reviewSource || "—" },
+  reviewedBy: { key: "reviewedBy", header: "Reviewed By", render: getReviewerActionByName },
+  status: {
+    key: "status",
+    header: "Status",
+    render: (review) => {
+      const status = (review.status || "pending").toLowerCase();
+      return <span className={statusPillClass(status)}>{status}</span>;
+    },
+  },
+  productType: {
+    key: "productType",
+    header: "Product Type",
+    render: (review) => (
+      <span className="inline-flex rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[10px] font-pmedium text-blue-700">
+        {formatNomadsType(review.companyType)}
+      </span>
+    ),
+  },
+  event: { key: "event", header: "Event", render: (review) => review.eventName || "—" },
+  place: { key: "place", header: "Place", render: (review) => review.placeName || "—" },
+  location: {
+    key: "location",
+    header: "Location",
+    render: (review) => [review.country, review.state].filter(Boolean).join(", ") || "—",
+  },
+  restaurant: { key: "restaurant", header: "Restaurant", render: getRestaurantName },
+  restaurantLocation: { key: "location", header: "Location", render: getRestaurantLocation },
+  created: { key: "created", header: "Created", render: (review) => formatDateTime(review.createdAt) },
+};
+
+const { reviewer, rating, description, source, status, location, created } = COLUMNS;
+const COLUMNS_BY_SCOPE = {
+  nomad: [reviewer, rating, description, source, COLUMNS.reviewedBy, status, COLUMNS.productType],
+  event: [reviewer, COLUMNS.event, location, rating, status, created],
+  place: [reviewer, COLUMNS.place, location, rating, status, created],
+  restaurant: [reviewer, rating, description, source, status, COLUMNS.restaurant, COLUMNS.restaurantLocation],
 };
 
 const CompanyReviews = () => {
@@ -330,7 +406,7 @@ const CompanyReviews = () => {
     const query = searchQuery.trim().toLowerCase();
     return restaurantReviews.filter((r) => {
       const matchesStage = stageFilter === "all" || (r.status || "pending") === stageFilter;
-      const matchesQuery = !query || [r.reviewerName, r.name, r.restaurantName, r.businessName, r.description, r.review]
+      const matchesQuery = !query || [r.name, r.reviewerName, getRestaurantName(r), getRestaurantLocation(r), r.reviewSource, r.description]
         .filter(Boolean).some((v) => String(v).toLowerCase().includes(query));
       return matchesStage && matchesQuery;
     });
@@ -490,202 +566,71 @@ const CompanyReviews = () => {
                 })}
               </div>
 
-              <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[400px]">
-                <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
-                  <div data-tour="company-reviews-stage-filter" className="w-full overflow-x-auto mb-3 [&::-webkit-scrollbar]:hidden">
-                    <div className="flex items-center gap-1.5 overflow-x-auto">
-                      <button onClick={() => setStageFilter("all")}
-                        className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${stageFilter === "all" ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200" : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"}`}
-                      >All</button>
-                      {STATUSES.map((status) => (
-                        <button key={status} onClick={() => setStageFilter(status)}
-                          className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${stageFilter === status ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200" : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"}`}
-                        >{status.charAt(0).toUpperCase() + status.slice(1)}</button>
+              <DataTable
+                rows={activeReviews}
+                rowKey={(review) => review._id || review.id}
+                minWidth={1000}
+                loading={activeReviews.length === 0 && Boolean(hasMoreNomadReviews) && !isFetchNextPageError}
+                loadingText="Loading more reviews..."
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search by name, source, description..."
+                searchWrapperProps={{ "data-tour": "company-reviews-search" }}
+                filters={
+                  <div data-tour="company-reviews-stage-filter" className="flex items-center justify-end gap-2">
+                    <select
+                      value={stageFilter}
+                      onChange={(event) => setStageFilter(event.target.value)}
+                      aria-label="Filter by status"
+                      className={`rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium outline-none cursor-pointer focus:ring-2 focus:ring-[#2563EB]/20 ${
+                        stageFilter === "all"
+                          ? "border-slate-200/60 text-slate-600"
+                          : "border-[#2563EB]/40 text-[#2563EB]"
+                      }`}
+                    >
+                      <option value="all">All status</option>
+                      {STATUSES.map((value) => (
+                        <option key={value} value={value}>
+                          {value.charAt(0).toUpperCase() + value.slice(1)}
+                        </option>
                       ))}
-                    </div>
+                    </select>
                   </div>
-                  <div />
-                  <div className="flex items-center gap-3 w-full xl:w-auto flex-wrap sm:flex-nowrap">
-                    <div className="relative flex-1 min-w-[180px]" data-tour="company-reviews-search">
-                      <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                      <input type="text" placeholder="Search by name, source, description..."
-                        value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400" />
-                    </div>
-                  </div>
+                }
+                emptyText="No matching reviews found."
+                emptyIcon={Target}
+                tableProps={{ "data-tour": "company-reviews-table" }}
+                columns={COLUMNS_BY_SCOPE[activeScope]}
+                actions={(review, index) => (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedReviewId(review._id || review.id)}
+                    title="View details"
+                    aria-label={`View review by ${review.name || review.reviewerName || "reviewer"}`}
+                    data-tour={index === 0 ? "company-reviews-action-view" : undefined}
+                    className="rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-100 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                  >
+                    <Eye size={13} />
+                  </button>
+                )}
+              />
+              {hasMoreNomadReviews && (
+                <div ref={loadMoreRef} className="py-4 text-center">
+                  {isFetchingNextPage ? (
+                    <span role="status" className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
+                      Loading more reviews...
+                    </span>
+                  ) : isFetchNextPageError ? (
+                    <button
+                      type="button"
+                      onClick={() => fetchNextPage({ cancelRefetch: false })}
+                      className="text-[12px] font-pmedium text-blue-700 hover:underline"
+                    >
+                      Retry loading more reviews
+                    </button>
+                  ) : null}
                 </div>
-
-                {activeReviews.length === 0 && !hasMoreNomadReviews ? (
-                  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-                    <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400"><Target size={28} /></div>
-                    <p className="text-slate-400 font-semibold">No matching reviews found.</p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto flex-1">
-                    <table data-tour="company-reviews-table" className="w-full text-left min-w-[920px]">
-                      <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                        <tr>
-                          {activeTab === REVIEW_TABS.nomadListings ? (
-                            <>
-                              <th className="px-5 py-4">Reviewer</th>
-                              <th className="px-5 py-4">Rating</th>
-                              <th className="px-5 py-4">Description</th>
-                              <th className="px-5 py-4">Source</th>
-                              <th className="px-5 py-4">Reviewed By</th>
-                              <th className="px-5 py-4">Status</th>
-                              <th className="px-5 py-4">Product Type</th>
-                              <th className="px-5 py-4 text-center">Action</th>
-                            </>
-                          ) : activeTab === REVIEW_TABS.eventReviews ? (
-                            <>
-                              <th className="px-5 py-4">Reviewer</th>
-                              <th className="px-5 py-4">Event</th>
-                              <th className="px-5 py-4">Location</th>
-                              <th className="px-5 py-4">Rating</th>
-                              <th className="px-5 py-4">Status</th>
-                              <th className="px-5 py-4">Created</th>
-                              <th className="px-5 py-4 text-center">Action</th>
-                            </>
-                          ) : activeTab === REVIEW_TABS.placeReviews ? (
-                            <>
-                              <th className="px-5 py-4">Reviewer</th>
-                              <th className="px-5 py-4">Place</th>
-                              <th className="px-5 py-4">Location</th>
-                              <th className="px-5 py-4">Rating</th>
-                              <th className="px-5 py-4">Status</th>
-                              <th className="px-5 py-4">Created</th>
-                              <th className="px-5 py-4 text-center">Action</th>
-                            </>
-                          ) : (
-                            <>
-                              <th className="px-5 py-4">Reviewer</th>
-                              <th className="px-5 py-4">Restaurant</th>
-                              <th className="px-5 py-4">Location</th>
-                              <th className="px-5 py-4">Rating</th>
-                              <th className="px-5 py-4">Status</th>
-                              <th className="px-5 py-4">Created</th>
-                              <th className="px-5 py-4 text-center">Action</th>
-                            </>
-                          )}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100/60">
-                        {activeReviews.map((review, index) => {
-                          const reviewId = review._id || review.id;
-                          const status = (review.status || "pending").toLowerCase();
-                          return (
-                            <tr key={reviewId} className="hover:bg-slate-50/50 transition-colors group">
-                              {activeTab === REVIEW_TABS.nomadListings ? (
-                                <>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center gap-2.5">
-                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(review.name || review.reviewerName)}</div>
-                                      <p className="text-[12px] font-pmedium text-slate-900">{review.name || review.reviewerName || "—"}</p>
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-4"><StarRating count={review.starCount || review.rating || review.ratingValue} /></td>
-                                  <td className="px-5 py-4 max-w-[220px]"><p className="text-[12px] font-pmedium text-slate-600 truncate">{review.description || review.review || "—"}</p></td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-700">{review.reviewSource || "—"}</span></td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-600">{getReviewerActionByName(review)}</span></td>
-                                  <td className="px-5 py-4"><span className={statusPillClass(status)}>{status}</span></td>
-                                  <td className="px-5 py-4"><span className="inline-flex whitespace-nowrap rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[10px] font-pmedium text-blue-700">{formatNomadsType(review.companyType)}</span></td>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center justify-center gap-1.5">
-                                      <button type="button" onClick={() => setSelectedReviewId(reviewId)}
-                                        data-tour={index === 0 ? "company-reviews-action-view" : undefined}
-                                        className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"><Eye size={15} strokeWidth={2.5} /></button>
-                                    </div>
-                                  </td>
-                                </>
-                              ) : activeTab === REVIEW_TABS.eventReviews ? (
-                                <>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center gap-2.5">
-                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(review.reviewerName || review.name)}</div>
-                                      <p className="text-[12px] font-pmedium text-slate-900">{review.reviewerName || review.name || "—"}</p>
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-700">{review.eventName || "—"}</span></td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-600">{[review.country, review.state].filter(Boolean).join(", ") || "—"}</span></td>
-                                  <td className="px-5 py-4"><StarRating count={review.starCount || review.rating || review.ratingValue} /></td>
-                                  <td className="px-5 py-4"><span className={statusPillClass(status)}>{status}</span></td>
-                                  <td className="px-5 py-4"><p className="text-[12px] font-pmedium text-slate-700">{formatDateTime(review.createdAt)}</p></td>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center justify-center gap-1.5">
-                                      <button type="button" onClick={() => setSelectedReviewId(reviewId)}
-                                        data-tour={index === 0 ? "company-reviews-action-view" : undefined}
-                                        className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"><Eye size={15} strokeWidth={2.5} /></button>
-                                    </div>
-                                  </td>
-                                </>
-                              ) : activeTab === REVIEW_TABS.placeReviews ? (
-                                <>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center gap-2.5">
-                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(review.reviewerName || review.name)}</div>
-                                      <p className="text-[12px] font-pmedium text-slate-900">{review.reviewerName || review.name || "—"}</p>
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-700">{review.placeName || "—"}</span></td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-600">{[review.country, review.state].filter(Boolean).join(", ") || "—"}</span></td>
-                                  <td className="px-5 py-4"><StarRating count={review.starCount || review.rating || review.ratingValue} /></td>
-                                  <td className="px-5 py-4"><span className={statusPillClass(status)}>{status}</span></td>
-                                  <td className="px-5 py-4"><p className="text-[12px] font-pmedium text-slate-700">{formatDateTime(review.createdAt)}</p></td>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center justify-center gap-1.5">
-                                      <button type="button" onClick={() => setSelectedReviewId(reviewId)}
-                                        data-tour={index === 0 ? "company-reviews-action-view" : undefined}
-                                        className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"><Eye size={15} strokeWidth={2.5} /></button>
-                                    </div>
-                                  </td>
-                                </>
-                              ) : (
-                                <>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center gap-2.5">
-                                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(review.reviewerName || review.name)}</div>
-                                      <p className="text-[12px] font-pmedium text-slate-900">{review.reviewerName || review.name || "â€”"}</p>
-                                    </div>
-                                  </td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-700">{review.restaurantName || review.businessName || "â€”"}</span></td>
-                                  <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-600">{[review.country, review.state].filter(Boolean).join(", ") || "â€”"}</span></td>
-                                  <td className="px-5 py-4"><StarRating count={review.starCount || review.rating || review.ratingValue} /></td>
-                                  <td className="px-5 py-4"><span className={statusPillClass(status)}>{status}</span></td>
-                                  <td className="px-5 py-4"><p className="text-[12px] font-pmedium text-slate-700">{formatDateTime(review.createdAt)}</p></td>
-                                  <td className="px-5 py-4">
-                                    <div className="flex items-center justify-center gap-1.5">
-                                      <button type="button" onClick={() => setSelectedReviewId(reviewId)}
-                                        data-tour={index === 0 ? "company-reviews-action-view" : undefined}
-                                        className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"><Eye size={15} strokeWidth={2.5} /></button>
-                                    </div>
-                                  </td>
-                                </>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                {hasMoreNomadReviews && (
-                  <div ref={loadMoreRef} className="py-4 text-center">
-                    {isFetchingNextPage ? (
-                      <span role="status" className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
-                        Loading more reviews...
-                      </span>
-                    ) : isFetchNextPageError ? (
-                      <button
-                        type="button"
-                        onClick={() => fetchNextPage({ cancelRefetch: false })}
-                        className="text-[12px] font-pmedium text-blue-700 hover:underline"
-                      >
-                        Retry loading more reviews
-                      </button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
+              )}
             </>
           )}
         </div>
@@ -737,6 +682,18 @@ const CompanyReviews = () => {
                       <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Reviewed By</p>
                       <p className="text-[12px] font-pmedium text-slate-900">{getReviewerActionByName(selectedReview)}</p>
                     </div>
+                  )}
+                  {activeScope === "restaurant" && (
+                    <>
+                      <div>
+                        <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Restaurant</p>
+                        <p className="text-[12px] font-pmedium text-slate-900">{getRestaurantName(selectedReview)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Location</p>
+                        <p className="text-[12px] font-pmedium text-slate-900">{getRestaurantLocation(selectedReview)}</p>
+                      </div>
+                    </>
                   )}
                   <div>
                     <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Received On</p>

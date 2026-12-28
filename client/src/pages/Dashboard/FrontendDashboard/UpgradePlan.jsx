@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Eye, Search, Send, RotateCw, FileText, X } from "lucide-react";
+import { Eye, Send, RotateCw, FileText, X } from "lucide-react";
 import { toast } from "sonner";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import useAuth from "../../../hooks/useAuth";
 import { queryClient } from "../../../main";
 import CustomPlanModulePicker from "../../../components/CustomPlanModulePicker";
+import DataTable from "../../../components/Tables/DataTable";
 
 const formatPlan = (value) => {
   const rawPlan = String(value || "").trim();
@@ -365,180 +366,187 @@ const sendPlanPaymentLinkMutation = useMutation({
         </div>
 
         {/* Table */}
-        <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-          <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
-            <div />
-            <div className="relative flex-1 min-w-[180px] max-w-md" data-tour="upgrade-plan-search">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-              <input
-                type="text"
-                placeholder={activeTab === "requested" ? "Search companies..." : "Search payment history..."}
-                className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {activeTab === "history" ? (
-            <div className="overflow-x-auto flex-1">
-              <table className="w-full text-left border-collapse">
-                <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                  <tr>
-                    <th className="px-5 py-3.5">Plan</th>
-                    <th className="px-5 py-3.5">Type</th>
-                    <th className="px-5 py-3.5">Amount</th>
-                    <th className="px-5 py-3.5">Status</th>
-                    <th className="px-5 py-3.5">Paid / Requested</th>
-                    <th className="px-5 py-3.5 text-center">Invoice</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredHistory.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="text-center py-20 text-slate-400 font-pmedium">
-                        No payment history yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredHistory.map((entry) => (
-                      <tr key={entry._id} className="hover:bg-slate-50/50 transition-colors border-b border-slate-50">
-                        <td className="px-5 py-3.5 text-[12px] font-pmedium text-slate-800">{formatPlan(entry.plan)}</td>
-                        <td className="px-5 py-3.5 text-[12px] text-slate-600">{formatPlan(entry.changeType)}</td>
-                        <td className="px-5 py-3.5 text-[12px] text-slate-600">${entry.amount}</td>
-                        <td className="px-5 py-3.5">
-                          {statusPill(entry.status === "paid" ? "Paid" : "Pending", {
-                            Paid: { bg: "#D1FAE5", color: "#10B981" },
-                            Pending: { bg: "#FEF3C7", color: "#B45309" },
-                          })}
-                        </td>
-                        <td className="px-5 py-3.5 text-[12px] text-slate-500">
-                          {formatDateTime(entry.status === "paid" ? entry.paidAt : entry.createdAt)}
-                        </td>
-                        <td className="px-5 py-3.5 text-center">
-                          {entry.hostedInvoiceUrl ? (
-                            <button
-                              type="button"
-                              onClick={() => window.open(entry.hostedInvoiceUrl, "_blank", "noopener")}
-                              title="View invoice"
-                              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all inline-flex"
-                            >
-                              <FileText size={14} strokeWidth={2.5} />
-                            </button>
-                          ) : (
-                            <span className="text-slate-300 text-[11px]">-</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+        {activeTab === "history" ? (
+          <DataTable
+            rows={filteredHistory}
+            rowKey={(entry) => entry._id}
+            emptyText="No payment history yet."
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search payment history..."
+            searchWrapperProps={{ "data-tour": "upgrade-plan-search" }}
+            columns={[
+              {
+                key: "plan",
+                header: "Plan",
+                render: (entry) => (
+                  <div className="text-slate-800">
+                    {formatPlan(entry.plan)}
+                  </div>
+                ),
+              },
+              {
+                key: "type",
+                header: "Type",
+                render: (entry) => formatPlan(entry.changeType),
+              },
+              {
+                key: "amount",
+                header: "Amount",
+                render: (entry) => (
+                  <>
+                    $
+                    {entry.amount}
+                  </>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (entry) => statusPill(entry.status === "paid" ? "Paid" : "Pending", {
+                  Paid: { bg: "#D1FAE5", color: "#10B981" },
+                  Pending: { bg: "#FEF3C7", color: "#B45309" },
+                }),
+              },
+              {
+                key: "paidRequested",
+                header: "Paid / Requested",
+                render: (entry) => (
+                  <div className="text-slate-500">
+                    {formatDateTime(entry.status === "paid" ? entry.paidAt : entry.createdAt)}
+                  </div>
+                ),
+              },
+            ]}
+            actionsHeader="Invoice"
+            actions={(entry) => entry.hostedInvoiceUrl ? (
+              <button
+                type="button"
+                onClick={() => window.open(entry.hostedInvoiceUrl, "_blank", "noopener")}
+                title="View invoice"
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all inline-flex"
+              >
+                <FileText size={14} strokeWidth={2.5} />
+              </button>
+            ) : (
+              <span className="text-slate-300 text-[11px]">-</span>
+            )}
+          />
+        ) : (
+          <DataTable
+            rows={filteredCompanies}
+            rowKey={(row) => row.companyId}
+            emptyText="No upgrade requests found."
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search companies..."
+            searchWrapperProps={{ "data-tour": "upgrade-plan-search" }}
+            tableProps={{ "data-tour": "upgrade-plan-table" }}
+            columns={[
+              {
+                key: "company",
+                header: "Company",
+                render: (row) => (
+                  <div className="font-pmedium text-[#0F172A] text-[13px]">{row.companyName || "-"}</div>
+                ),
+              },
+              {
+                key: "vertical",
+                header: "Vertical",
+                render: (row) => row.industry || "-",
+              },
+              {
+                key: "currentPlan",
+                header: "Current Plan",
+                render: (row) => formatPlan(row.plan),
+              },
+              {
+                key: "requestedPlan",
+                header: "Requested Plan",
+                render: (row) => formatPlan(row.requestedPlan),
+              },
+              {
+                key: "estPrice",
+                header: "Est. Price",
+                render: (row) => normalizePlan(row.requestedPlan) === "custom" || normalizePlan(row.requestedPlan) === "customise"
+                  ? `$${computeCustomPlanPrice(row.customPlanModuleIds || [])}/mo`
+                  : normalizePlan(row.requestedPlan) === "professional"
+                    ? row?.billingCycle === "annual"
+                      ? `$${planPricing?.settings?.professionalAnnualPlanPriceUsd ?? "-"}/yr (annual)`
+                      : `$${planPricing?.settings?.professionalPlanPriceUsd ?? "-"}/mo`
+                    : "-",
+              },
+              {
+                key: "paymentLink",
+                header: "Payment Link",
+                align: "center",
+                render: (row) => {
+                  const isSent = Boolean(row.paymentLinkSentAt);
+                  return statusPill(isSent ? "Sent" : "Not Sent", {
+                    Sent: { bg: "#DBEAFE", color: "#1D4ED8" },
+                    "Not Sent": { bg: "#F3F4F6", color: "#4B5563" },
+                  });
+                },
+              },
+              {
+                key: "upgradeStatus",
+                header: "Upgrade Status",
+                align: "center",
+                render: (row) => {
+                  const upgradeStatus = String(row.upgradeStatus || "requested").trim().toLowerCase();
+                  return statusPill(formatPlan(upgradeStatus), {
+                    Requested: { bg: "#FEF3C7", color: "#B45309" },
+                    "Payment Link Sent": { bg: "#DBEAFE", color: "#1D4ED8" },
+                    Active: { bg: "#D1FAE5", color: "#047857" },
+                    Downgraded: { bg: "#FEE2E2", color: "#B91C1C" },
+                  });
+                },
+              },
+            ]}
+            actionsHeader="Actions"
+            actions={(row, index) => {
+              const isSending =
+                sendingPaymentCompanyId === row.companyId && sendPlanPaymentLinkMutation.isPending;
+              return (
+                <div
+                  data-tour={index === 0 ? "upgrade-plan-row-actions" : undefined}
+                  className="flex items-center justify-center gap-1"
+                >
+                  <button
+                    type="button"
+                    onClick={() => handleViewCompany(row)}
+                    title="View details"
+                    data-tour={index === 0 ? "upgrade-plan-action-view" : undefined}
+                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+                  >
+                    <Eye size={15} strokeWidth={2.5} />
+                  </button>
+                  {/* Every row here is, by construction, an
+                  unfulfilled request (isRequestFulfilled filters
+                  fulfilled ones out into Payment History) — always
+                  offer Send/Resend, never "View Invoice", which
+                  would otherwise show for a company that has some
+                  unrelated OLD paid plan on record. */}
+                  {Boolean(String(row.requestedPlan || "").trim()) && (
+                    <button
+                      type="button"
+                      onClick={() => handleSendPaymentLink(row)}
+                      disabled={isSending}
+                      title={row.paymentLinkSentAt ? "Resend payment link" : "Send payment link"}
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {row.paymentLinkSentAt ? (
+                        <RotateCw size={15} strokeWidth={2.5} />
+                      ) : (
+                        <Send size={15} strokeWidth={2.5} />
+                      )}
+                    </button>
                   )}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-          <div className="overflow-x-auto flex-1">
-            <table data-tour="upgrade-plan-table" className="w-full text-left border-collapse">
-              <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                <tr>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Company</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Vertical</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Current Plan</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Requested Plan</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Est. Price</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Payment Link</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Upgrade Status</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredCompanies.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="text-center py-20 text-slate-400 font-pmedium">No upgrade requests found.</td>
-                  </tr>
-                ) : (
-                  filteredCompanies.map((row, index) => {
-                    const isSent = Boolean(row.paymentLinkSentAt);
-                    const upgradeStatus = String(row.upgradeStatus || "requested").trim().toLowerCase();
-                    const isSending =
-                      sendingPaymentCompanyId === row.companyId && sendPlanPaymentLinkMutation.isPending;
-
-                    return (
-                      <tr key={row.companyId} className="hover:bg-slate-50/50 transition-colors group">
-                        <td className="px-5 py-4 align-top">
-                          <div className="font-pmedium text-[#0F172A] text-[13px]">{row.companyName || "-"}</div>
-                        </td>
-                        <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{row.industry || "-"}</td>
-                        <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{formatPlan(row.plan)}</td>
-                        <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{formatPlan(row.requestedPlan)}</td>
-<td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">
-                          {normalizePlan(row.requestedPlan) === "custom" || normalizePlan(row.requestedPlan) === "customise"
-                            ? `$${computeCustomPlanPrice(row.customPlanModuleIds || [])}/mo`
-                            : normalizePlan(row.requestedPlan) === "professional"
-                              ? row?.billingCycle === "annual"
-                                ? `$${planPricing?.settings?.professionalAnnualPlanPriceUsd ?? "-"}/yr (annual)`
-                                : `$${planPricing?.settings?.professionalPlanPriceUsd ?? "-"}/mo`
-                              : "-"}
-                        </td>
-                        <td className="px-5 py-4 align-top text-center">
-                          {statusPill(isSent ? "Sent" : "Not Sent", {
-                            Sent: { bg: "#DBEAFE", color: "#1D4ED8" },
-                            "Not Sent": { bg: "#F3F4F6", color: "#4B5563" },
-                          })}
-                        </td>
-                        <td className="px-5 py-4 align-top text-center">
-                          {statusPill(formatPlan(upgradeStatus), {
-                            Requested: { bg: "#FEF3C7", color: "#B45309" },
-                            "Payment Link Sent": { bg: "#DBEAFE", color: "#1D4ED8" },
-                            Active: { bg: "#D1FAE5", color: "#047857" },
-                            Downgraded: { bg: "#FEE2E2", color: "#B91C1C" },
-                          })}
-                        </td>
-                        <td className="px-5 py-4 align-top text-center whitespace-nowrap">
-                          <div
-                            data-tour={index === 0 ? "upgrade-plan-row-actions" : undefined}
-                            className="flex items-center justify-center gap-1"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleViewCompany(row)}
-                              title="View details"
-                              data-tour={index === 0 ? "upgrade-plan-action-view" : undefined}
-                              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                            >
-                              <Eye size={15} strokeWidth={2.5} />
-                            </button>
-                            {/* Every row here is, by construction, an
-                            unfulfilled request (isRequestFulfilled filters
-                            fulfilled ones out into Payment History) — always
-                            offer Send/Resend, never "View Invoice", which
-                            would otherwise show for a company that has some
-                            unrelated OLD paid plan on record. */}
-                            {Boolean(String(row.requestedPlan || "").trim()) && (
-                              <button
-                                type="button"
-                                onClick={() => handleSendPaymentLink(row)}
-                                disabled={isSending}
-                                title={row.paymentLinkSentAt ? "Resend payment link" : "Send payment link"}
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                              >
-                                {row.paymentLinkSentAt ? (
-                                  <RotateCw size={15} strokeWidth={2.5} />
-                                ) : (
-                                  <Send size={15} strokeWidth={2.5} />
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-          )}
-        </div>
+                </div>
+              );
+            }}
+          />
+        )}
       </div>
 
       {/* View Modal */}

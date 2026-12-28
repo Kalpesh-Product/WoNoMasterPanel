@@ -18,6 +18,7 @@ import {
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { capitalizeLocationName } from "./nomadAnalyticsLocation";
+import DataTable from "../../../components/Tables/DataTable";
 
 const DATE_FILTER_OPTIONS = [
   { key: "today", label: "Today" },
@@ -681,6 +682,66 @@ const NomadClickAnalytics = () => {
     setListingSearch("");
   };
 
+  const toolbar = {
+    searchValue: search,
+    onSearchChange: setSearch,
+    searchPlaceholder:
+      analyticsTableTab === "clicks"
+        ? "Search destination, country, continent..."
+        : "Search page title...",
+    searchWrapperProps: { "data-tour": "nomad-click-analytics-search" },
+    // The custom range calendar drops below the toolbar, so it must not be clipped.
+    filtersProps: { style: { overflow: "visible" } },
+    tableProps: { "data-tour": "nomad-click-analytics-table" },
+    filters: (
+      <div data-tour="nomad-click-analytics-date-filters" className="relative flex flex-wrap items-center gap-1.5">
+        {DATE_FILTER_OPTIONS.map((option) => (
+          <button
+            key={option.key}
+            type="button"
+            onClick={() => switchDateMode(option.key)}
+            className={`rounded-lg px-3 py-2 text-[11px] font-pmedium transition-colors ${
+              dateMode === option.key
+                ? "bg-[#2563EB] text-white shadow-sm"
+                : "border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+        {dateMode === "custom" && (
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-[11px] font-pmedium text-blue-700">
+            <CalendarDays size={13} />
+            {formatDateOnly(customRange.startDate)} — {formatDateOnly(customRange.endDate)}
+          </span>
+        )}
+
+        {isCustomRangeOpen && (
+          <div className="absolute right-0 top-full z-30 mt-2 max-h-[75vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+              <span className="text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
+                Select Range
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsCustomRangeOpen(false)}
+                className="flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <DateRange
+              ranges={[customRange]}
+              onChange={handleCustomRangeChange}
+              moveRangeOnFirstSelection={false}
+              maxDate={new Date()}
+            />
+          </div>
+        )}
+      </div>
+    ),
+  };
+
   return (
     <div className="min-h-full p-2 text-[12px] text-[#0F172A] lg:p-2.5">
       <PageFrame>
@@ -750,268 +811,165 @@ const NomadClickAnalytics = () => {
             </div>
           )}
 
-          <div
-            ref={analyticsTableRef}
-            className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm"
-          >
-            <div className="flex flex-col gap-3 border-b border-slate-100/60 bg-slate-50/50 p-3 sm:p-4 lg:p-5">
-              <div className="flex flex-wrap items-center gap-3">
-                <div data-tour="nomad-click-analytics-search" className="relative w-full min-w-[220px] flex-1">
-                  <Search
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    size={15}
-                  />
-                  <input
-                    type="text"
-                    placeholder={
-                      analyticsTableTab === "clicks"
-                        ? "Search destination, country, continent..."
-                        : "Search page title..."
-                    }
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    className="w-full rounded-lg border border-slate-200/60 bg-white py-2.5 pl-9 pr-4 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
-                  />
-                </div>
-
-                <div data-tour="nomad-click-analytics-date-filters" className="relative flex flex-wrap items-center gap-1.5">
-                  {DATE_FILTER_OPTIONS.map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      onClick={() => switchDateMode(option.key)}
-                      className={`rounded-lg px-3 py-2 text-[11px] font-pmedium transition-colors ${
-                        dateMode === option.key
-                          ? "bg-[#2563EB] text-white shadow-sm"
-                          : "border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                  {dateMode === "custom" && (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-2 text-[11px] font-pmedium text-blue-700">
-                      <CalendarDays size={13} />
-                      {formatDateOnly(customRange.startDate)} — {formatDateOnly(customRange.endDate)}
-                    </span>
-                  )}
-
-                  {isCustomRangeOpen && (
-                    <div className="absolute right-0 top-full z-10 mt-2 max-h-[75vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-                      <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2">
-                        <span className="text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                          Select Range
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setIsCustomRangeOpen(false)}
-                          className="flex h-6 w-6 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
-                      <DateRange
-                        ranges={[customRange]}
-                        onChange={handleCustomRangeChange}
-                        moveRangeOnFirstSelection={false}
-                        maxDate={new Date()}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
+          <div ref={analyticsTableRef}>
             {analyticsTableTab === "pages" ? (
-              isPagesPending ? (
-                <div className="flex flex-1 items-center justify-center text-slate-400">
-                  <Loader2 size={18} className="animate-spin" />
-                </div>
-              ) : isPagesError && filteredPageItems.length === 0 ? (
-                <div className="flex flex-1 items-center justify-center px-6 text-center text-red-500">
-                  Failed to load page analytics.
-                </div>
-              ) : filteredPageItems.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                  <MapPin size={28} className="mb-2 text-slate-300" />
-                  <p className="text-[12px] font-pmedium text-slate-400">
-                    No page traffic found for this filter.
-                  </p>
-                </div>
-              ) : (
-                <div data-tour="nomad-click-analytics-table" className="flex-1 overflow-x-auto">
-                  <table className="w-full min-w-[760px] table-fixed text-left">
-                    <colgroup>
-                      <col className="w-[10%]" />
-                      <col className="w-[52%]" />
-                      <col className="w-[18%]" />
-                      <col className="w-[20%]" />
-                    </colgroup>
-                    <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                      <tr>
-                        <th className="px-5 py-4">Rank</th>
-                        <th className="px-5 py-4">Page</th>
-                        <th className="px-5 py-4">Unique Visitors</th>
-                        <th className="px-5 py-4">Traffic Share</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {filteredPageItems.map((item, index) => {
-                        const percent = getPercent(item.value, totalPageVisitors);
-                        return (
-                          <tr
-                            key={`${item.label}-${index}`}
-                            className="transition-colors hover:bg-slate-50/50"
-                          >
-                            <td className="px-5 py-4">
-                              <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-slate-900 text-[10px] font-pmedium text-white">
-                                {index + 1}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4">
-                              <p className="truncate text-[12px] font-pmedium text-slate-900">
-                                {item.label || "Unknown"}
-                              </p>
-                              <p className="truncate text-[10px] font-pmedium text-slate-500">
-                                wono.co - Traffic & Audience
-                              </p>
-                            </td>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                              {formatNumber(item.value)}
-                            </td>
-                            <td className="px-5 py-4">
-                              <div className="flex items-center gap-2">
-                                <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
-                                  <div
-                                    className="h-full rounded-full bg-[#2563EB]"
-                                    style={{ width: `${percent}%` }}
-                                  />
-                                </div>
-                                <span className="text-[10px] font-pmedium text-slate-500">
-                                  {percent}%
-                                </span>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )
-            ) : isPending ? (
-              <div className="flex flex-1 items-center justify-center text-slate-400">
-                <Loader2 size={18} className="animate-spin" />
-              </div>
-            ) : isError ? (
-              <div className="flex flex-1 items-center justify-center px-6 text-center text-red-500">
-                Failed to load Nomads click analytics.
-              </div>
-            ) : filteredItems.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <MapPin size={28} className="mb-2 text-slate-300" />
-                <p className="text-[12px] font-pmedium text-slate-400">
-                  No destination clicks found for this filter.
-                </p>
-              </div>
+              <DataTable
+                rows={filteredPageItems}
+                rowKey={(item, index) => `${item.label}-${index}`}
+                minWidth={760}
+                loading={isPagesPending}
+                emptyText={isPagesError ? "Failed to load page analytics." : "No page traffic found for this filter."}
+                emptyIcon={MapPin}
+                {...toolbar}
+                columns={[
+                  {
+                    key: "rank",
+                    header: "Rank",
+                    render: (item, index) => (
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-slate-900 text-[10px] font-pmedium text-white">
+                        {index + 1}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "page",
+                    header: "Page",
+                    render: (item) => (
+                      <>
+                        <p className="truncate text-[12px] font-pmedium text-slate-900">
+                          {item.label || "Unknown"}
+                        </p>
+                        <p className="truncate text-[10px] font-pmedium text-slate-500">
+                          wono.co - Traffic & Audience
+                        </p>
+                      </>
+                    ),
+                  },
+                  {
+                    key: "uniqueVisitors",
+                    header: "Unique Visitors",
+                    render: (item) => formatNumber(item.value),
+                  },
+                  {
+                    key: "trafficShare",
+                    header: "Traffic Share",
+                    render: (item) => {
+                      const percent = getPercent(item.value, totalPageVisitors);
+                      return (
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-[#2563EB]"
+                              style={{ width: `${percent}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] font-pmedium text-slate-500">
+                            {percent}%
+                          </span>
+                        </div>
+                      );
+                    },
+                  },
+                ]}
+              />
             ) : (
-              <div data-tour="nomad-click-analytics-table" className="flex-1 overflow-x-auto">
-                <table className="w-full min-w-[1120px] table-fixed text-left">
-                  <colgroup>
-                    <col className="w-[7%]" />
-                    <col className="w-[24%]" />
-                    <col className="w-[12%]" />
-                    <col className="w-[16%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[10%]" />
-                    <col className="w-[12%]" />
-                    <col className="w-[9%]" />
-                  </colgroup>
-                  <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                    <tr>
-                      <th className="px-5 py-4">Rank</th>
-                      <th className="px-5 py-4">Destination</th>
-                      <th className="px-5 py-4">Clicks</th>
-                      <th className="px-5 py-4">Click Percentage</th>
-                      <th className="px-5 py-4">Guest User Clicks</th>
-                      <th className="px-5 py-4">Logged In User Clicks</th>
-                      <th className="px-5 py-4">Last Click</th>
-                      <th className="px-5 py-4 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100/60">
-                    {filteredItems.map((item, index) => {
+              <DataTable
+                rows={filteredItems}
+                rowKey={(item) => JSON.stringify([item.country, item.state, item.continent, item.title])}
+                minWidth={1120}
+                loading={isPending}
+                emptyText={isError ? "Failed to load Nomads click analytics." : "No destination clicks found for this filter."}
+                emptyIcon={MapPin}
+                {...toolbar}
+                columns={[
+                  {
+                    key: "rank",
+                    header: "Rank",
+                    render: (item, index) => (
+                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-slate-900 text-[10px] font-pmedium text-white">
+                        {index + 1}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: "destination",
+                    header: "Destination",
+                    render: (item) => (
+                      <div className="max-w-[260px] capitalize">
+                        <p className="truncate text-[12px] font-pmedium text-slate-900">
+                          {getDestinationLabel(item)}
+                        </p>
+                        <p className="truncate text-[10px] font-pmedium text-slate-500">
+                          {[item.state, item.continent]
+                            .map(capitalizeLocationName)
+                            .filter(Boolean)
+                            .join(" - ") || "-"}
+                        </p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "clicks",
+                    header: "Clicks",
+                    render: (item) => formatNumber(item.clicks),
+                  },
+                  {
+                    key: "clickPercentage",
+                    header: "Click Percentage",
+                    render: (item) => {
                       const percent = getPercent(
                         item.clicks,
                         totals.totalClicks,
                       );
                       return (
-                        <tr
-                          key={JSON.stringify([item.country, item.state, item.continent, item.title])}
-                          className="transition-colors hover:bg-slate-50/50"
-                        >
-                          <td className="px-5 py-4">
-                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-slate-900 text-[10px] font-pmedium text-white">
-                              {index + 1}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="min-w-0 capitalize">
-                              <p className="truncate text-[12px] font-pmedium text-slate-900">
-                                {getDestinationLabel(item)}
-                              </p>
-                              <p className="truncate text-[10px] font-pmedium text-slate-500">
-                                {[item.state, item.continent]
-                                  .map(capitalizeLocationName)
-                                  .filter(Boolean)
-                                  .join(" - ") || "-"}
-                              </p>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {formatNumber(item.clicks)}
-                          </td>
-                          <td className="px-5 py-4">
-                            <div className="flex items-center gap-2">
-                              <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
-                                <div
-                                  className="h-full rounded-full bg-[#2563EB]"
-                                  style={{ width: `${percent}%` }}
-                                />
-                              </div>
-                              <span className="text-[10px] font-pmedium text-slate-500">
-                                {percent}%
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {formatNumber(item.guestClicks)}
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {formatNumber(item.loggedInClicks)}
-                          </td>
-                          <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">
-                            {formatDate(item.lastClickedAt)}
-                          </td>
-                          <td className="px-5 py-4 text-center">
-                            <button
-                              type="button"
-                              data-tour="nomad-click-analytics-row-view"
-                              onClick={() => openDestinationDetails(item)}
-                              title="View listing analytics"
-                              aria-label={`View listing analytics for ${getDestinationLabel(item)}`}
-                              className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition hover:bg-blue-100 hover:text-blue-700"
-                            >
-                              <Eye size={10} />
-                              View
-                            </button>
-                          </td>
-                        </tr>
+                        <div className="flex items-center gap-2">
+                          <div className="h-2 w-20 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-[#2563EB]"
+                              style={{ width: `${percent}%` }}
+                            />
+                          </div>
+                          <span className="text-[10px] font-pmedium text-slate-500">
+                            {percent}%
+                          </span>
+                        </div>
                       );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                    },
+                  },
+                  {
+                    key: "guestUserClicks",
+                    header: "Guest User Clicks",
+                    render: (item) => formatNumber(item.guestClicks),
+                  },
+                  {
+                    key: "loggedInUserClicks",
+                    header: "Logged In User Clicks",
+                    render: (item) => formatNumber(item.loggedInClicks),
+                  },
+                  {
+                    key: "lastClick",
+                    header: "Last Click",
+                    render: (item) => (
+                      <div className="text-[11px] text-slate-500">
+                        {formatDate(item.lastClickedAt)}
+                      </div>
+                    ),
+                  },
+                ]}
+                actions={(item) => (
+                  <button
+                    type="button"
+                    data-tour="nomad-click-analytics-row-view"
+                    onClick={() => openDestinationDetails(item)}
+                    title="View listing analytics"
+                    aria-label={`View listing analytics for ${getDestinationLabel(item)}`}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition hover:bg-blue-100 hover:text-blue-700"
+                  >
+                    <Eye size={10} />
+                    View
+                  </button>
+                )}
+              />
             )}
           </div>
         </div>
@@ -1239,7 +1197,7 @@ const NomadClickAnalytics = () => {
               ) : destinationTab === "listings" ? (
                 <div className="space-y-4">
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                    <div className="relative w-full sm:max-w-sm">
+                    <div className="relative w-full">
                       <Search
                         className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
                         size={15}
@@ -1252,7 +1210,7 @@ const NomadClickAnalytics = () => {
                         className="w-full rounded-lg border border-slate-200/60 bg-white py-2.5 pl-9 pr-4 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
                       />
                     </div>
-                    <div className="inline-flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-[10px] font-pmedium text-slate-500">
+                    <div className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-[10px] font-pmedium text-slate-500">
                       <Building2 size={12} />
                       {formatNumber(activeListingTotals.totalListings)} listings
                     </div>

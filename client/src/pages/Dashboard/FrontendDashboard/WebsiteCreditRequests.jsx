@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
 import { toast } from "sonner";
 import PageFrame from "../../../components/Pages/PageFrame";
 import ThreeDotMenu from "../../../components/ThreeDotMenu";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { queryClient } from "../../../main";
+import DataTable from "../../../components/Tables/DataTable";
 
 const formatDateTime = (value) => {
   if (!value) return "-";
@@ -184,97 +184,105 @@ const WebsiteCreditRequests = () => {
         </div>
 
         {/* Table */}
-        <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-          <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
-            <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        <DataTable
+          rows={filteredRequests}
+          rowKey={(row) => row._id}
+          loading={isLoading}
+          emptyText="No credit requests found."
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search requests..."
+          filters={
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter by status"
+              className={`rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium outline-none cursor-pointer focus:ring-2 focus:ring-[#2563EB]/20 ${
+                statusFilter === "all"
+                  ? "border-slate-200/60 text-slate-600"
+                  : "border-[#2563EB]/40 text-[#2563EB]"
+              }`}
+            >
               {statusFilters.map((sf) => (
-                <button
-                  key={sf.value}
-                  onClick={() => setStatusFilter(sf.value)}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${
-                    statusFilter === sf.value
-                      ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200"
-                      : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"
-                  }`}
-                >
+                <option key={sf.value} value={sf.value}>
                   {sf.label}
-                </button>
+                </option>
               ))}
-            </div>
-            <div className="relative flex-1 min-w-[180px] max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-              <input
-                type="text"
-                placeholder="Search requests..."
-                className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                <tr>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Company</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Workspace</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-right">Credits</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Requested By</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Status</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Payment Link</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Payment</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Requested At</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isLoading ? (
-                  <tr><td colSpan={9} className="text-center py-20 text-slate-400 font-pmedium">Loading...</td></tr>
-                ) : filteredRequests.length === 0 ? (
-                  <tr><td colSpan={9} className="text-center py-20 text-slate-400 font-pmedium">No credit requests found.</td></tr>
-                ) : (
-                  filteredRequests.map((row) => {
-                    const isPaid = row.paymentStatus === "paid" || row.paymentStatus === true;
-                    const isSent = Boolean(row.paymentLinkSentAt);
-                    return (
-                      <tr key={row._id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-5 py-4 text-xs font-pmedium text-[#0F172A]">{row.companyName || row.company || row.businessName || "-"}</td>
-                        <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.workspaceName || row.workspace || "-"}</td>
-                        <td className="px-5 py-4 text-xs font-pmedium text-slate-600 text-right">{row.creditsRequested ?? row.requestedCredits ?? row.credits ?? "-"}</td>
-                        <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{row.requestedBy?.name || row.requestedBy?.email || row.requestedByName || "-"}</td>
-                        <td className="px-5 py-4 text-center">
-                          {statusPill(String(row.status || "pending").charAt(0).toUpperCase() + String(row.status || "pending").slice(1), {
-                            Pending: { bg: "#FEF3C7", color: "#B45309" },
-                            Approved: { bg: "#DCFCE7", color: "#166534" },
-                            Rejected: { bg: "#FEE2E2", color: "#991B1B" },
-                          })}
-                        </td>
-                        <td className="px-5 py-4 text-center">
-                          {statusPill(isSent ? "Sent" : "Not Sent", {
-                            Sent: { bg: "#DBEAFE", color: "#1D4ED8" },
-                            "Not Sent": { bg: "#F3F4F6", color: "#4B5563" },
-                          })}
-                        </td>
-                        <td className="px-5 py-4 text-center">
-                          {isPaid
-                            ? statusPill("Paid", { Paid: { bg: "#DCFCE7", color: "#166534" } })
-                            : isSent
-                              ? statusPill("Unpaid", { Unpaid: { bg: "#FEE2E2", color: "#991B1B" } })
-                              : statusPill("-", {})}
-                        </td>
-                        <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{formatDateTime(row.createdAt || row.requestedAt)}</td>
-                        <td className="px-5 py-4 text-center">
-                          <ThreeDotMenu rowId={row._id} disabled={!getActionMenuItems(row).length} menuItems={getActionMenuItems(row)} />
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+            </select>
+          }
+          columns={[
+            {
+              key: "company",
+              header: "Company",
+              render: (row) => (
+                <div className="text-[#0F172A]">
+                  {row.companyName || row.company || row.businessName || "-"}
+                </div>
+              ),
+            },
+            {
+              key: "workspace",
+              header: "Workspace",
+              render: (row) => row.workspaceName || row.workspace || "-",
+            },
+            {
+              key: "credits",
+              header: "Credits",
+              align: "right",
+              render: (row) => row.creditsRequested ?? row.requestedCredits ?? row.credits ?? "-",
+            },
+            {
+              key: "requestedBy",
+              header: "Requested By",
+              render: (row) => row.requestedBy?.name || row.requestedBy?.email || row.requestedByName || "-",
+            },
+            {
+              key: "status",
+              header: "Status",
+              align: "center",
+              render: (row) => statusPill(String(row.status || "pending").charAt(0).toUpperCase() + String(row.status || "pending").slice(1), {
+                Pending: { bg: "#FEF3C7", color: "#B45309" },
+                Approved: { bg: "#DCFCE7", color: "#166534" },
+                Rejected: { bg: "#FEE2E2", color: "#991B1B" },
+              }),
+            },
+            {
+              key: "paymentLink",
+              header: "Payment Link",
+              align: "center",
+              render: (row) => {
+                const isSent = Boolean(row.paymentLinkSentAt);
+                return statusPill(isSent ? "Sent" : "Not Sent", {
+                  Sent: { bg: "#DBEAFE", color: "#1D4ED8" },
+                  "Not Sent": { bg: "#F3F4F6", color: "#4B5563" },
+                });
+              },
+            },
+            {
+              key: "payment",
+              header: "Payment",
+              align: "center",
+              render: (row) => {
+                const isPaid = row.paymentStatus === "paid" || row.paymentStatus === true;
+                const isSent = Boolean(row.paymentLinkSentAt);
+                return isPaid
+                  ? statusPill("Paid", { Paid: { bg: "#DCFCE7", color: "#166534" } })
+                  : isSent
+                    ? statusPill("Unpaid", { Unpaid: { bg: "#FEE2E2", color: "#991B1B" } })
+                    : statusPill("-", {});
+              },
+            },
+            {
+              key: "requestedAt",
+              header: "Requested At",
+              render: (row) => formatDateTime(row.createdAt || row.requestedAt),
+            },
+          ]}
+          actionsHeader="Actions"
+          actions={(row) => (
+            <ThreeDotMenu rowId={row._id} disabled={!getActionMenuItems(row).length} menuItems={getActionMenuItems(row)} />
+          )}
+        />
       </div>
 
       {/* View Modal */}

@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { NOMADS_API_BASE_URL } from "../../../constants/api";
-import { Search, Eye, X, ChevronDown } from "lucide-react";
+import { Eye, X, ChevronDown } from "lucide-react";
 import { statusPillClass } from "../../../lib/status-pill";
 import { toast } from "sonner";
+import DataTable from "../../../components/Tables/DataTable";
 
 const REQUIREMENT_OPTIONS = [
   "e-visa",
@@ -155,73 +156,45 @@ const VisaCountries = () => {
             </div>
           </div>
 
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-            <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
-              <div className="w-full xl:max-w-md">
-                <div className="relative w-full">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                  <input
-                    type="text"
-                    placeholder="Search countries..."
-                    data-tour="visa-countries-search"
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="overflow-x-auto flex-1">
-              {isLoading ? (
-                <div className="p-6 space-y-4">
-                  {Array.from({ length: 8 }).map((_, i) => (
-                    <div key={i} className="flex items-center gap-4 animate-pulse">
-                      <div className="h-3 bg-slate-200 rounded-full w-8" />
-                      <div className="h-3 bg-slate-200 rounded-full w-40" />
-                      <div className="h-8 bg-slate-200 rounded-lg w-8 ml-auto" />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-              <table data-tour="visa-countries-table" className="w-full text-left border-collapse">
-                <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                  <tr>
-                    <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Sr No</th>
-                    <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Country</th>
-                    <th className="px-4 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="text-center py-20 text-slate-400 font-pmedium">No countries found.</td>
-                    </tr>
-                  ) : (
-                    filteredRows.map((row) => (
-                      <tr key={row.id} className="hover:bg-slate-50/50 transition-colors group">
-                        <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">{row.srNo}</td>
-                        <td className="px-5 py-4 align-top font-pmedium text-[#0F172A] text-[13px]">{row.country}</td>
-                        <td className="px-5 py-4 align-top text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenVisaDetails(row.country)}
-                              title="View visa details"
-                              data-tour={row.srNo === 1 ? "visa-countries-action-view" : undefined}
-                              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                            >
-                              <Eye size={15} strokeWidth={2.5} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-              )}
-            </div>
-          </div>
+          <DataTable
+            rows={filteredRows}
+            rowKey={(row) => row.id}
+            loading={isLoading}
+            emptyText="No countries found."
+            searchValue={searchQuery}
+            onSearchChange={setSearchQuery}
+            searchPlaceholder="Search countries..."
+            searchInputProps={{ "data-tour": "visa-countries-search" }}
+            tableProps={{ "data-tour": "visa-countries-table" }}
+            columns={[
+              {
+                key: "srNo",
+                header: "Sr No",
+                render: (row) => row.srNo,
+              },
+              {
+                key: "country",
+                header: "Country",
+                render: (row) => (
+                  <div className="text-[#0F172A] text-[13px]">
+                    {row.country}
+                  </div>
+                ),
+              },
+            ]}
+            actionsHeader="Actions"
+            actions={(row) => (
+              <button
+                type="button"
+                onClick={() => handleOpenVisaDetails(row.country)}
+                title="View visa details"
+                data-tour={row.srNo === 1 ? "visa-countries-action-view" : undefined}
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              >
+                <Eye size={15} strokeWidth={2.5} />
+              </button>
+            )}
+          />
         </div>
       </PageFrame>
 

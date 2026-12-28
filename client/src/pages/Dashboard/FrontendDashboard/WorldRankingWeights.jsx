@@ -2,7 +2,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  Search,
   Plus,
   Eye,
   Edit,
@@ -22,6 +21,7 @@ import {
 } from "../../../utils/weightCalculations";
 import { NOMADS_API_BASE_URL } from "../../../constants/api";
 import { downloadCsv } from "../../../utils/csvExport";
+import DataTable, { DataTableButton } from "../../../components/Tables/DataTable";
 
 const WORLD_RANKING_ENDPOINT = `${NOMADS_API_BASE_URL}/state-wise-weight`;
 
@@ -1802,149 +1802,126 @@ const WorldRankingWeights = () => {
             })}
           </div>
 
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-            <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col gap-3 bg-slate-50/50">
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative flex-1 max-w-sm" data-tour="world-ranking-weights-search">
-                  <Search
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    size={15}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Search state, country, title..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                  />
-                </div>
-                <button
-                  onClick={handleOpenAddModal}
-                  data-tour="world-ranking-weights-add"
-                  className="ml-auto flex items-center gap-1.5 px-4 py-2 bg-[#2563EB] text-white rounded-3xl text-[11px] font-pmedium hover:bg-blue-700 transition-colors shadow-sm"
-                >
-                  <Plus size={14} /> Add Entry
-                </button>
-              </div>
-            </div>
-
-            {isError ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-400">
-                  <XCircle size={28} />
-                </div>
-                <p className="text-red-500 font-semibold font-pmedium">
-                  Could not load world ranking data.
-                </p>
-                <p className="text-xs text-slate-400 mt-1">
-                  Please verify World Ranking API connectivity.
-                </p>
-              </div>
-            ) : filteredRows.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                  <Globe size={28} />
-                </div>
-                <p className="text-slate-400 font-semibold font-pmedium">
-                  No entries found.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto flex-1">
-                <table data-tour="world-ranking-weights-table" className="w-full text-left min-w-[900px]">
-                  <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                    <tr>
-                      <th className="px-5 py-4">#</th>
-                      <th className="px-5 py-4">Rank</th>
-                      <th className="px-5 py-4">State</th>
-                      <th className="px-5 py-4">Country</th>
-                      <th className="px-5 py-4">Title</th>
-                      <th className="px-5 py-4 text-center">Status</th>
-                      <th className="px-5 py-4 text-center">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100/60">
-                    {filteredRows.map((row, index) => {
-                      const isActive =
-                        row.isActive === true || row.isActive === "true";
-                      return (
-                        <tr
-                          key={row._id || row.srNo}
-                          className="hover:bg-slate-50/50 transition-colors group"
-                        >
-                          <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">
-                            {row.srNo}
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {row.rank}
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {row.state}
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {row.country}
-                          </td>
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[200px]">
-                            {row.title}
-                          </td>
-                          <td className="px-5 py-4 text-center">
-                            <span
-                              className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${isActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
-                            >
-                              {isActive ? "Active" : "Inactive"}
-                            </span>
-                          </td>
-                          <td className="px-5 py-4 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEdit(row)}
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                                title="View"
-                                data-tour={index === 0 ? "world-ranking-weights-action-view" : undefined}
-                              >
-                                <Eye size={15} strokeWidth={2.5} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEdit(row, true)}
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                                title="Edit"
-                                data-tour={index === 0 ? "world-ranking-weights-action-edit" : undefined}
-                              >
-                                <Edit size={15} strokeWidth={2.5} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleToggleActive(row)}
-                                disabled={
-                                  isTogglingActive &&
-                                  togglingVariables?.id === row._id
-                                }
-                                className={`p-1.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-                                  isActive
-                                    ? "bg-slate-100 text-slate-600 hover:bg-red-100 hover:text-red-700"
-                                    : "bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700"
-                                }`}
-                                title={isActive ? "Disable" : "Enable"}
-                                data-tour={index === 0 ? "world-ranking-weights-action-toggle" : undefined}
-                              >
-                                {isActive ? (
-                                  <XCircle size={15} strokeWidth={2.5} />
-                                ) : (
-                                  <CheckCircle2 size={15} strokeWidth={2.5} />
-                                )}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <DataTable
+            rows={filteredRows}
+            rowKey={(row) => row._id || row.srNo}
+            minWidth={900}
+            emptyText={
+              isError
+                ? "Could not load world ranking data. Please verify World Ranking API connectivity."
+                : "No entries found."
+            }
+            emptyIcon={Globe}
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search state, country, title..."
+            searchWrapperProps={{ "data-tour": "world-ranking-weights-search" }}
+            toolbarActions={
+              <DataTableButton icon={Plus} onClick={handleOpenAddModal} data-tour="world-ranking-weights-add">
+                Add Entry
+              </DataTableButton>
+            }
+            tableProps={{ "data-tour": "world-ranking-weights-table" }}
+            columns={[
+              {
+                key: "serial",
+                header: "#",
+                render: (row) => (
+                  <div className="text-[11px] text-slate-500">
+                    {row.srNo}
+                  </div>
+                ),
+              },
+              {
+                key: "rank",
+                header: "Rank",
+                render: (row) => row.rank,
+              },
+              {
+                key: "state",
+                header: "State",
+                render: (row) => row.state,
+              },
+              {
+                key: "country",
+                header: "Country",
+                render: (row) => row.country,
+              },
+              {
+                key: "title",
+                header: "Title",
+                render: (row) => (
+                  <div className="block truncate max-w-[200px]">
+                    {row.title}
+                  </div>
+                ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                align: "center",
+                render: (row) => {
+                  const isActive =
+                    row.isActive === true || row.isActive === "true";
+                  return (
+                    <span
+                      className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${isActive ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"}`}
+                    >
+                      {isActive ? "Active" : "Inactive"}
+                    </span>
+                  );
+                },
+              },
+            ]}
+            actionsHeader="Actions"
+            actions={(row, index) => {
+              const isActive =
+                row.isActive === true || row.isActive === "true";
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(row)}
+                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+                    title="View"
+                    data-tour={index === 0 ? "world-ranking-weights-action-view" : undefined}
+                  >
+                    <Eye size={15} strokeWidth={2.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(row, true)}
+                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+                    title="Edit"
+                    data-tour={index === 0 ? "world-ranking-weights-action-edit" : undefined}
+                  >
+                    <Edit size={15} strokeWidth={2.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleActive(row)}
+                    disabled={
+                      isTogglingActive &&
+                      togglingVariables?.id === row._id
+                    }
+                    className={`p-1.5 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+                      isActive
+                        ? "bg-slate-100 text-slate-600 hover:bg-red-100 hover:text-red-700"
+                        : "bg-slate-100 text-slate-600 hover:bg-emerald-100 hover:text-emerald-700"
+                    }`}
+                    title={isActive ? "Disable" : "Enable"}
+                    data-tour={index === 0 ? "world-ranking-weights-action-toggle" : undefined}
+                  >
+                    {isActive ? (
+                      <XCircle size={15} strokeWidth={2.5} />
+                    ) : (
+                      <CheckCircle2 size={15} strokeWidth={2.5} />
+                    )}
+                  </button>
+                </>
+              );
+            }}
+          />
         </div>
       </PageFrame>
 

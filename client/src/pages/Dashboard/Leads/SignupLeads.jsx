@@ -4,7 +4,6 @@ import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { NOMADS_API_BASE_URL } from "../../../constants/api";
 import { toast } from "sonner";
 import {
-  Search,
   Eye,
   X,
   Mail,
@@ -27,6 +26,7 @@ import { statusPillClass } from "../../../lib/status-pill";
 import PageFrame from "../../../components/Pages/PageFrame";
 import CustomPlanModulePicker from "../../../components/CustomPlanModulePicker";
 import { buildListingUrl } from "../../../constants/verificationTiers";
+import DataTable from "../../../components/Tables/DataTable";
 
 const STATUSES = ["pending", "contacted", "closed", "rejected"];
 const PLANS = ["basic", "professional", "customise"];
@@ -128,11 +128,6 @@ const inviteLabels = {
   registered: "Registered",
   joined: "Joined",
 };
-
-const stickyActionHeaderClass =
-  "sticky right-0 z-20 bg-slate-50 border-l border-slate-100 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.25)]";
-const stickyActionCellClass =
-  "sticky right-0 z-10 bg-white group-hover:bg-slate-50 border-l border-slate-100 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.25)]";
 
 const SignupLeads = () => {
   const axios = useAxiosPrivate();
@@ -710,21 +705,17 @@ const SignupLeads = () => {
                 );
               })}
             </div>
-            <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-              <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-slate-50/50">
-                <div data-tour="signup-leads-search" className="relative flex-1 min-w-[180px]">
-                  <Search
-                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                    size={15}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Search name, email, company..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                  />
-                </div>
+            <DataTable
+              rows={visibleLeads}
+              rowKey={(lead) => lead._id}
+              minWidth={1600}
+              emptyText="No matching leads found."
+              emptyIcon={Target}
+              searchValue={search}
+              onSearchChange={setSearch}
+              searchPlaceholder="Search name, email, company..."
+              searchWrapperProps={{ "data-tour": "signup-leads-search" }}
+              filters={
                 <div data-tour="signup-leads-status-filter" className="flex items-center justify-end gap-2 flex-wrap">
                   {[
                     {
@@ -794,287 +785,309 @@ const SignupLeads = () => {
                     </button>
                   )}
                 </div>
-              </div>
-              {visibleLeads.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                  <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                    <Target size={28} />
-                  </div>
-                  <p className="text-slate-400 font-semibold font-pmedium">
-                    No matching leads found.
-                  </p>
-                </div>
-              ) : (
-                <div className="overflow-x-auto flex-1">
-                  <table
-                    data-tour="signup-leads-table"
-                    className="w-full text-left min-w-[1600px]"
-                  >
-                    <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                      <tr>
-                        <th className="px-5 py-4 whitespace-nowrap">Sr No</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Lead</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Company</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Plan</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Billing</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Status</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Invite Status</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Invite</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Payment Status</th>
-                        <th className="px-5 py-4 whitespace-nowrap">Payment Link</th>
-                        <th className={`px-5 py-4 whitespace-nowrap text-center ${stickyActionHeaderClass}`}>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {visibleLeads.map((lead, index) => {
-                        const inviteStatus = getInviteStatus(lead);
-                        const statusVal = (
-                          lead.status || "pending"
-                        ).toLowerCase();
-                        const planVal = normalizePlanValue(lead.goals);
-                        const paymentInfo = getPaymentInfo(lead);
-                        const hasJoined = inviteStatus === "joined";
-                        const canInvite =
-                          statusVal === "closed" &&
-                          !["registered", "joined"].includes(inviteStatus) &&
-                          ((planVal === "basic" && !basicIsChargeable) || paymentInfo.isPaid);
-                        const isSending = sendingInviteId === lead._id;
-                        const isSendingPayment =
-                          sendingPaymentLeadId === lead._id;
-                        return (
-                          <tr
-                            key={lead._id}
-                            className="hover:bg-slate-50/50 transition-colors group"
+              }
+              tableProps={{ "data-tour": "signup-leads-table" }}
+              columns={[
+                {
+                  key: "srNo",
+                  header: "Sr No",
+                  render: (lead, index) => (
+                    <div className="text-slate-400">
+                      {index + 1}
+                    </div>
+                  ),
+                },
+                {
+                  key: "lead",
+                  header: "Lead",
+                  render: (lead) => (
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
+                        {getInitials(lead.name)}
+                      </div>
+                      <div className="min-w-0 max-w-[210px]">
+                        <p
+                          className="text-[12px] font-pmedium text-slate-900 truncate"
+                          title={lead.name}
+                        >
+                          {lead.name || "--"}
+                        </p>
+                        <p
+                          className="text-[10px] font-pmedium text-slate-500 truncate"
+                          title={lead.email}
+                        >
+                          {lead.email || ""}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: "company",
+                  header: "Company",
+                  render: (lead) => (
+                    <div className="block truncate max-w-[220px]" title={lead.companyName}>
+                      {lead.companyName || "--"}
+                    </div>
+                  ),
+                },
+                {
+                  key: "plan",
+                  header: "Plan",
+                  render: (lead) => {
+                    const inviteStatus = getInviteStatus(lead);
+                    const planVal = normalizePlanValue(lead.goals);
+                    const hasJoined = inviteStatus === "joined";
+                    return (
+                      <div data-tour="signup-leads-plan-column">
+                        {hasJoined ? (
+                          <span
+                            title="Plan is locked once the user has joined"
+                            className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${planTones[planVal] || "bg-slate-50 text-slate-600 border-slate-200"}`}
                           >
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-400">
-                              {index + 1}
-                            </td>
-                            <td className="px-5 py-4">
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
-                                  {getInitials(lead.name)}
-                                </div>
-                                <div className="min-w-0 max-w-[210px]">
-                                  <p
-                                    className="text-[12px] font-pmedium text-slate-900 truncate"
-                                    title={lead.name}
-                                  >
-                                    {lead.name || "--"}
-                                  </p>
-                                  <p
-                                    className="text-[10px] font-pmedium text-slate-500 truncate"
-                                    title={lead.email}
-                                  >
-                                    {lead.email || ""}
-                                  </p>
-                                </div>
-                              </div>
-                            </td>
-                            <td
-                              className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[220px]"
-                              title={lead.companyName}
-                            >
-                              {lead.companyName || "--"}
-                            </td>
-                            <td
-                              data-tour="signup-leads-plan-column"
-                              className="px-5 py-4"
-                            >
-                              {hasJoined ? (
-                                <span
-                                  title="Plan is locked once the user has joined"
-                                  className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${planTones[planVal] || "bg-slate-50 text-slate-600 border-slate-200"}`}
-                                >
-                                  {planVal.charAt(0).toUpperCase() + planVal.slice(1)}
-                                </span>
-                              ) : (
-                                <select
-                                  value={planVal}
-                                  onChange={(e) =>
-                                    handlePlanChange(lead, e.target.value)
-                                  }
-                                  className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer ${planTones[planVal] || "bg-slate-50 text-slate-600 border-slate-200"}`}
-                                >
-                                  {PLANS.map((p) => (
-                                    <option key={p} value={p}>
-                                      {p.charAt(0).toUpperCase() + p.slice(1)}
-                                    </option>
-                                  ))}
-                                </select>
-                              )}
-                            </td>
-                            <td className="px-5 py-4 whitespace-nowrap">
-                              {planVal === "basic" ? (
-                                <span className="text-[12px] font-pmedium text-slate-300">—</span>
-                              ) : (
-                                <span
-                                  className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${
-                                    lead.billingCycle === "annual"
-                                      ? "bg-indigo-50 text-indigo-700"
-                                      : "bg-slate-100 text-slate-600"
-                                  }`}
-                                >
-                                  {lead.billingCycle === "annual" ? "Annual" : "Monthly"}
-                                </span>
-                              )}
-                            </td>
-                            <td
-                              data-tour="signup-leads-status-column"
-                              className="px-5 py-4"
-                            >
-                              {hasJoined ? (
-                                <span
-                                  title="Status is locked once the user has joined"
-                                  className={statusPillClass(statusVal)}
-                                >
-                                  {statusLabel(statusVal)}
-                                </span>
-                              ) : (
-                                <select
-                                  value={statusVal}
-                                  onChange={(e) =>
-                                    handleStatusChange(lead, e.target.value)
-                                  }
-                                  className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider cursor-pointer outline-none focus:ring-2 focus:ring-[#2563EB]/20 ${statusPillClass(statusVal)}`}
-                                >
-                                  {STATUSES.map((s) => (
-                                    <option key={s} value={s}>
-                                      {statusLabel(s)}
-                                    </option>
-                                  ))}
-                                </select>
-                              )}
-                            </td>
-                            <td
-                              data-tour="signup-leads-invite-status-column"
-                              className="px-5 py-4"
-                            >
-                              <span
-                                className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${inviteTones[inviteStatus] || inviteTones.not_invited}`}
-                              >
-                                {inviteLabels[inviteStatus] || inviteStatus}
-                              </span>
-                              {(() => {
-                                const meta =
-                                  inviteStatuses[String(lead.email || "").trim().toLowerCase()];
-                                const sentAt = meta?.lastInviteSentAt || meta?.inviteSentAt;
-                                if (!sentAt || inviteStatus === "not_invited") return null;
-                                return (
-                                  <p className="mt-1 text-[10px] font-pmedium text-slate-500 whitespace-nowrap">
-                                    Sent {formatDate(sentAt)}
-                                    {meta?.inviteCount > 1 ? ` · ${meta.inviteCount}×` : ""}
-                                  </p>
-                                );
-                              })()}
-                            </td>
-                            <td className="px-5 py-4 text-center">
-                              <button
-                                type="button"
-                                disabled={!canInvite || isSending}
-                                onClick={() => setInviteLead(lead)}
-                                title={
-                                  !canInvite &&
-                                  statusVal === "closed" &&
-                                  planVal !== "basic" &&
-                                  !paymentInfo.isPaid
-                                    ? "Invite unlocks once the plan payment is confirmed"
-                                    : undefined
-                                }
-                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition ${canInvite ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-slate-100 text-slate-400 cursor-not-allowed"}`}
-                              >
-                                <Send size={10} />
-                                {isSending
-                                  ? "Sending..."
-                                  : inviteStatus === "invite_sent"
-                                    ? "Resend"
-                                    : "Invite"}
-                              </button>
-                            </td>
-                            <td
-                              data-tour="signup-leads-payment-status-column"
-                              className="px-5 py-4"
-                            >
-                              {planVal === "basic" && !basicIsChargeable ? (
-                                <span className="inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
-                                  Free Plan
-                                </span>
-                              ) : (
-                                <span
-                                  className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${paymentInfo.isPaid ? "bg-emerald-50 text-emerald-700" : paymentInfo.status === "Pending" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"}`}
-                                >
-                                  {paymentInfo.label}
-                                </span>
-                              )}
-                            </td>
-                            <td
-                              data-tour="signup-leads-payment-link-column"
-                              className="px-5 py-4 text-center"
-                            >
-                              {planVal === "basic" && !basicIsChargeable ? (
-                                <span className="inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
-                                  Free Plan
-                                </span>
-                              ) : paymentInfo.isPaid ? (
-                                <span className="inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-emerald-50 text-emerald-700">
-                                  {paymentInfo.label}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isSendingPayment}
-                                  onClick={() => handleSendPlanPayment(lead)}
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                >
-                                  {isSendingPayment
-                                    ? "Sending..."
-                                    : planVal === "professional"
-                                      ? `Send $${lead?.billingCycle === "annual"
-                                          ? planPricing?.settings?.professionalAnnualPlanPriceUsd ?? "..."
-                                          : planPricing?.settings?.professionalPlanPriceUsd ?? "..."} Link`
-                                      : planVal === "basic"
-                                        ? `Send $${lead?.billingCycle === "annual"
-                                            ? planPricing?.settings?.basicPlanAnnualPriceUsd ?? "..."
-                                            : planPricing?.settings?.basicPlanPriceUsd ?? "..."} Link`
-                                        : (savedSelections[String(lead._id)]?.moduleIds || []).length
-                                          ? `Send Link · ${savedSelections[String(lead._id)].moduleIds.length} modules`
-                                          : "Select Modules & Send Link"}
-                                </button>
-                              )}
-                            </td>
-                            <td className={`px-5 py-4 text-center ${stickyActionCellClass}`}>
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setViewLead(lead);
-                                    setCommentText(lead.comment || "");
-                                  }}
-                                  title="View details"
-                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                >
-                                  <Eye size={15} strokeWidth={2.5} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedLead(lead);
-                                    setCommentText(lead.comment || "");
-                                  }}
-                                  title="Add comment"
-                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
-                                >
-                                  <MessageSquare size={15} strokeWidth={2.5} />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                            {planVal.charAt(0).toUpperCase() + planVal.slice(1)}
+                          </span>
+                        ) : (
+                          <select
+                            value={planVal}
+                            onChange={(e) =>
+                              handlePlanChange(lead, e.target.value)
+                            }
+                            className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none focus:ring-2 focus:ring-[#2563EB]/20 cursor-pointer ${planTones[planVal] || "bg-slate-50 text-slate-600 border-slate-200"}`}
+                          >
+                            {PLANS.map((p) => (
+                              <option key={p} value={p}>
+                                {p.charAt(0).toUpperCase() + p.slice(1)}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "billing",
+                  header: "Billing",
+                  render: (lead) => {
+                    const planVal = normalizePlanValue(lead.goals);
+                    return planVal === "basic" ? (
+                      <span className="text-[12px] font-pmedium text-slate-300">—</span>
+                    ) : (
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${
+                          lead.billingCycle === "annual"
+                            ? "bg-indigo-50 text-indigo-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {lead.billingCycle === "annual" ? "Annual" : "Monthly"}
+                      </span>
+                    );
+                  },
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (lead) => {
+                    const inviteStatus = getInviteStatus(lead);
+                    const statusVal = (
+                      lead.status || "pending"
+                    ).toLowerCase();
+                    const hasJoined = inviteStatus === "joined";
+                    return (
+                      <div data-tour="signup-leads-status-column">
+                        {hasJoined ? (
+                          <span
+                            title="Status is locked once the user has joined"
+                            className={statusPillClass(statusVal)}
+                          >
+                            {statusLabel(statusVal)}
+                          </span>
+                        ) : (
+                          <select
+                            value={statusVal}
+                            onChange={(e) =>
+                              handleStatusChange(lead, e.target.value)
+                            }
+                            className={`rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider cursor-pointer outline-none focus:ring-2 focus:ring-[#2563EB]/20 ${statusPillClass(statusVal)}`}
+                          >
+                            {STATUSES.map((s) => (
+                              <option key={s} value={s}>
+                                {statusLabel(s)}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "inviteStatus",
+                  header: "Invite Status",
+                  render: (lead) => {
+                    const inviteStatus = getInviteStatus(lead);
+                    return (
+                      <div data-tour="signup-leads-invite-status-column">
+                        <span
+                          className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${inviteTones[inviteStatus] || inviteTones.not_invited}`}
+                        >
+                          {inviteLabels[inviteStatus] || inviteStatus}
+                        </span>
+                        {(() => {
+                          const meta =
+                            inviteStatuses[String(lead.email || "").trim().toLowerCase()];
+                          const sentAt = meta?.lastInviteSentAt || meta?.inviteSentAt;
+                          if (!sentAt || inviteStatus === "not_invited") return null;
+                          return (
+                            <p className="mt-1 text-[10px] font-pmedium text-slate-500 whitespace-nowrap">
+                              Sent {formatDate(sentAt)}
+                              {meta?.inviteCount > 1 ? ` · ${meta.inviteCount}×` : ""}
+                            </p>
+                          );
+                        })()}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "invite",
+                  header: "Invite",
+                  align: "center",
+                  render: (lead) => {
+                    const inviteStatus = getInviteStatus(lead);
+                    const statusVal = (
+                      lead.status || "pending"
+                    ).toLowerCase();
+                    const planVal = normalizePlanValue(lead.goals);
+                    const paymentInfo = getPaymentInfo(lead);
+                    const canInvite =
+                      statusVal === "closed" &&
+                      !["registered", "joined"].includes(inviteStatus) &&
+                      ((planVal === "basic" && !basicIsChargeable) || paymentInfo.isPaid);
+                    const isSending = sendingInviteId === lead._id;
+                    return (
+                      <button
+                        type="button"
+                        disabled={!canInvite || isSending}
+                        onClick={() => setInviteLead(lead)}
+                        title={
+                          !canInvite &&
+                          statusVal === "closed" &&
+                          planVal !== "basic" &&
+                          !paymentInfo.isPaid
+                            ? "Invite unlocks once the plan payment is confirmed"
+                            : undefined
+                        }
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition ${canInvite ? "bg-blue-600 text-white hover:bg-blue-700" : "bg-slate-100 text-slate-400 cursor-not-allowed"}`}
+                      >
+                        <Send size={10} />
+                        {isSending
+                          ? "Sending..."
+                          : inviteStatus === "invite_sent"
+                            ? "Resend"
+                            : "Invite"}
+                      </button>
+                    );
+                  },
+                },
+                {
+                  key: "paymentStatus",
+                  header: "Payment Status",
+                  render: (lead) => {
+                    const planVal = normalizePlanValue(lead.goals);
+                    const paymentInfo = getPaymentInfo(lead);
+                    return (
+                      <div data-tour="signup-leads-payment-status-column">
+                        {planVal === "basic" && !basicIsChargeable ? (
+                          <span className="inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
+                            Free Plan
+                          </span>
+                        ) : (
+                          <span
+                            className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${paymentInfo.isPaid ? "bg-emerald-50 text-emerald-700" : paymentInfo.status === "Pending" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"}`}
+                          >
+                            {paymentInfo.label}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+                {
+                  key: "paymentLink",
+                  header: "Payment Link",
+                  align: "center",
+                  render: (lead) => {
+                    const planVal = normalizePlanValue(lead.goals);
+                    const paymentInfo = getPaymentInfo(lead);
+                    const isSendingPayment =
+                      sendingPaymentLeadId === lead._id;
+                    return (
+                      <div data-tour="signup-leads-payment-link-column">
+                        {planVal === "basic" && !basicIsChargeable ? (
+                          <span className="inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-blue-50 text-blue-700">
+                            Free Plan
+                          </span>
+                        ) : paymentInfo.isPaid ? (
+                          <span className="inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider bg-emerald-50 text-emerald-700">
+                            {paymentInfo.label}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isSendingPayment}
+                            onClick={() => handleSendPlanPayment(lead)}
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {isSendingPayment
+                              ? "Sending..."
+                              : planVal === "professional"
+                                ? `Send $${lead?.billingCycle === "annual"
+                                    ? planPricing?.settings?.professionalAnnualPlanPriceUsd ?? "..."
+                                    : planPricing?.settings?.professionalPlanPriceUsd ?? "..."} Link`
+                                : planVal === "basic"
+                                  ? `Send $${lead?.billingCycle === "annual"
+                                      ? planPricing?.settings?.basicPlanAnnualPriceUsd ?? "..."
+                                      : planPricing?.settings?.basicPlanPriceUsd ?? "..."} Link`
+                                  : (savedSelections[String(lead._id)]?.moduleIds || []).length
+                                    ? `Send Link · ${savedSelections[String(lead._id)].moduleIds.length} modules`
+                                    : "Select Modules & Send Link"}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  },
+                },
+              ]}
+              actions={(lead) => (
+                <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewLead(lead);
+                        setCommentText(lead.comment || "");
+                      }}
+                      title="View details"
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                    >
+                      <Eye size={15} strokeWidth={2.5} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedLead(lead);
+                        setCommentText(lead.comment || "");
+                      }}
+                      title="Add comment"
+                      className="p-1.5 bg-slate-100 text-slate-600 hover:bg-amber-100 hover:text-amber-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40"
+                    >
+                      <MessageSquare size={15} strokeWidth={2.5} />
+                    </button>
+                  </>
               )}
-            </div>
+            />
           </div>
         </PageFrame>
       </div>

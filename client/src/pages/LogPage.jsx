@@ -1,11 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import useAxiosPrivate from "../hooks/useAxiosPrivate";
 import humanDate from "../utils/humanDateForamt";
 import humanTime from "../utils/humanTime";
-import { Search, Eye, X, Activity, FileText, Building2, Users, Calendar } from "lucide-react";
+import { Eye, X, Activity, FileText, Building2, Users, Calendar } from "lucide-react";
 import PageFrame from "../components/Pages/PageFrame";
 import dayjs from "dayjs";
+import DataTable from "../components/Tables/DataTable";
 
 const PAGE_SIZE = 30;
 const SEARCH_DEBOUNCE_MS = 700;
@@ -250,14 +251,24 @@ const LogPage = () => {
             })}
           </div>
 
-          <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-            <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 bg-slate-50/50">
-              <div className="flex flex-col xl:flex-row items-stretch gap-2.5">
+          <DataTable
+            rows={rows}
+            rowKey={(row) => row._id || row.srNo}
+            rowHeading={(row, index) =>
+              rows[index - 1]?.monthKey !== row.monthKey ? row.monthLabel : null
+            }
+            minWidth={900}
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search action, module, company, user..."
+            searchWrapperProps={{ "data-tour": "logs-search" }}
+            filters={
+              <>
                 <select
                   data-tour="logs-month-filter"
                   value={selectedMonth}
                   onChange={(event) => handleMonthChange(event.target.value)}
-                  className="min-w-[180px] px-3 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all"
+                  className="px-3 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all"
                 >
                   <option value="">All Months - Recent First</option>
                   {monthOptions.map((option) => (
@@ -266,17 +277,7 @@ const LogPage = () => {
                     </option>
                   ))}
                 </select>
-                <div className="relative min-w-[240px] flex-1" data-tour="logs-search">
-                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                  <input
-                    type="text"
-                    placeholder="Search action, module, company, user..."
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                  />
-                </div>
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2" data-tour="logs-date-filter">
+                <div className="flex items-center gap-2" data-tour="logs-date-filter">
                   <div className="relative flex-1 sm:flex-none">
                     <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
                     <input
@@ -308,110 +309,84 @@ const LogPage = () => {
                     </button>
                   ) : null}
                 </div>
-              </div>
-              {data ? (
-                <p className="mt-2 text-[10px] font-pmedium text-slate-400 uppercase tracking-widest">
-                  Showing {rows.length} of {totalMatching} logs
-                </p>
+              </>
+            }
+            emptyText={isError ? "Failed to load logs." : "No logs found."}
+            emptyIcon={Activity}
+            tableProps={{ "data-tour": "logs-table" }}
+            columns={[
+              { key: "srNo", header: "#" },
+              {
+                key: "action",
+                header: "Action",
+                render: (row) => (
+                  <>
+                    <button type="button" className="text-blue-600 hover:underline" onClick={() => handleViewLog(row)}>
+                      {row.action || "-"}
+                    </button>
+                    {row.payload?.reportUrl ? (
+                      <a
+                        href={row.payload.reportUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Open the exported PDF report"
+                        className="ml-2 inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 align-middle text-[9px] font-pmedium uppercase tracking-wider text-blue-700 hover:bg-blue-100"
+                      >
+                        <FileText size={10} /> PDF
+                      </a>
+                    ) : null}
+                  </>
+                ),
+              },
+              { key: "module", header: "Module", render: (row) => row.module || "-" },
+              {
+                key: "companyName",
+                header: "Company",
+                render: (row) => (
+                  <span className="block max-w-[160px] truncate" title={row.companyName}>
+                    {row.companyName || "-"}
+                  </span>
+                ),
+              },
+              { key: "user", header: "User" },
+              {
+                key: "date",
+                header: "Date",
+                render: (row) => (
+                  <>
+                    <span className="block text-[11px]">{row.date}</span>
+                    <span className="mt-0.5 block text-[10px] text-slate-400">{row.time}</span>
+                  </>
+                ),
+              },
+            ]}
+            actionsHeader="View"
+            actions={(row, index) => (
+              <button
+                type="button"
+                title="View log"
+                onClick={() => handleViewLog(row)}
+                data-tour={index === 0 ? "logs-action-view" : undefined}
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+              >
+                <Eye size={15} strokeWidth={2.5} />
+              </button>
+            )}
+          />
+          {data ? (
+            <p className="px-1 text-[10px] font-pmedium text-slate-400 uppercase tracking-widest">
+              Showing {rows.length} of {totalMatching} logs
+            </p>
+          ) : null}
+          {hasNextPage ? (
+            <div ref={loadMoreRef} className="py-4 text-center">
+              {isFetchingNextPage ? (
+                <span role="status" className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
+                  Loading older logs...
+                </span>
               ) : null}
             </div>
-
-            {rows.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400"><Activity size={28} /></div>
-                <p className="text-slate-400 font-semibold font-pmedium">{isError ? "Failed to load logs." : "No logs found."}</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto flex-1">
-                <table data-tour="logs-table" className="w-full text-left min-w-[900px]">
-                  <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                    <tr>
-                      <th className="px-5 py-4">#</th>
-                      <th className="px-5 py-4">Action</th>
-                      <th className="px-5 py-4">Module</th>
-                      <th className="px-5 py-4">Company</th>
-                      <th className="px-5 py-4">User</th>
-                      <th className="px-5 py-4">Date</th>
-                      <th className="px-5 py-4 text-center">View</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100/60">
-                    {rows.map((row, index) => {
-                      const showMonthHeading =
-                        index === 0 || rows[index - 1]?.monthKey !== row.monthKey;
-
-                      return (
-                        <Fragment key={row._id || row.srNo}>
-                          {showMonthHeading ? (
-                            <tr className="bg-slate-50/70">
-                              <td
-                                colSpan={7}
-                                className="px-5 py-2.5 text-[10px] font-pmedium uppercase tracking-widest text-slate-500"
-                              >
-                                {row.monthLabel}
-                              </td>
-                            </tr>
-                          ) : null}
-                          <tr className="hover:bg-slate-50/50 transition-colors group">
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">{row.srNo}</td>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-blue-600">
-                              <span
-                                className="cursor-pointer hover:underline"
-                                onClick={() => handleViewLog(row)}
-                              >
-                                {row.action || "-"}
-                              </span>
-                              {row.payload?.reportUrl ? (
-                                <a
-                                  href={row.payload.reportUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  title="Open the exported PDF report"
-                                  onClick={(event) => event.stopPropagation()}
-                                  className="ml-2 inline-flex items-center gap-1 rounded bg-blue-50 px-1.5 py-0.5 align-middle text-[9px] font-pmedium uppercase tracking-wider text-blue-700 hover:bg-blue-100"
-                                >
-                                  <FileText size={10} /> PDF
-                                </a>
-                              ) : null}
-                            </td>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{row.module || "-"}</td>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700 truncate max-w-[160px]">{row.companyName || "-"}</td>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">{row.user}</td>
-                            <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500 whitespace-nowrap">
-                              <span className="block">{row.date}</span>
-                              <span className="mt-0.5 block text-[10px] text-slate-400">{row.time}</span>
-                            </td>
-                            <td className="px-5 py-4 text-center">
-                              <button
-                                type="button"
-                                title="View log"
-                                onClick={() => handleViewLog(row)}
-                                data-tour={index === 0 ? "logs-action-view" : undefined}
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                              >
-                                <Eye size={15} strokeWidth={2.5} />
-                              </button>
-                            </td>
-                          </tr>
-                        </Fragment>
-                      );
-                    })}
-                    {hasNextPage ? (
-                      <tr ref={loadMoreRef}>
-                        <td colSpan={7} className="py-4 text-center">
-                          {isFetchingNextPage ? (
-                            <span className="text-[11px] font-pmedium uppercase tracking-widest text-slate-400">
-                              Loading older logs...
-                            </span>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          ) : null}
         </div>
       </PageFrame>
 

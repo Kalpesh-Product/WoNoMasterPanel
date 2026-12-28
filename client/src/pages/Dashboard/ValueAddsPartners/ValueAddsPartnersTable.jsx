@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { BriefcaseBusiness, Eye, Loader2, Mail, Pencil, Phone, Power, Search, Target, Users, X } from "lucide-react";
+import { BriefcaseBusiness, Eye, Loader2, Mail, Pencil, Phone, Power, Target, Users, X } from "lucide-react";
 import { statusPillClass } from "../../../lib/status-pill";
 import { ValueAddsLeadsTableSkeleton } from "../../../components/ui/Skeleton";
 import useLazyRows from "../../../hooks/useLazyRows";
+import DataTable from "../../../components/Tables/DataTable";
 
 const formatDateLabel = (value) => {
   if (!value) return "--";
@@ -25,11 +26,6 @@ const initials = (value) =>
     .toUpperCase();
 
 const isActiveStatus = (value) => String(value || "Active").toLowerCase() === "active";
-
-const stickyActionHeaderClass =
-  "sticky right-0 z-20 bg-slate-50 border-l border-slate-100 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.25)]";
-const stickyActionCellClass =
-  "sticky right-0 z-10 bg-white group-hover:bg-slate-50 border-l border-slate-100 shadow-[-6px_0_10px_-6px_rgba(15,23,42,0.25)]";
 
 const normalizeFilterValue = (value) => {
   if (value === null || value === undefined || value === "--") return "";
@@ -66,11 +62,6 @@ const ValueAddsPartnersTable = ({
   const locationColumnDefs = locationColumns || [
     { field: "region", headerName: tableLabels.region || "Region" },
   ];
-  const contactColumnCount = splitContact ? 2 : 1;
-  const tableColumnCount = exactTableColumns
-    ? exactTableColumns.length + 1
-    : 5 + locationColumnDefs.length + contactColumnCount;
-
   const filterOptions = useMemo(() => {
     return dropdownFilters.reduce((optionsByField, filter) => {
       const options = new Set();
@@ -115,6 +106,126 @@ const ValueAddsPartnersTable = ({
   const activeCount = rows.filter((row) => isActiveStatus(row.status)).length;
   const inactiveCount = rows.filter((row) => !isActiveStatus(row.status)).length;
 
+  const companyColumn = {
+    key: "companyName",
+    header: tableLabels.company || "Company",
+    render: (row) => row.companyName || "--",
+  };
+  const tableColumnDefs = exactTableColumns
+    ? exactTableColumns.map((column, index) => ({
+        key: column.field,
+        header: column.headerName,
+        cellClassName: column.className,
+        render: (row) =>
+          index === 0 ? (
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
+                {initials(row[column.field])}
+              </div>
+              <span className="text-[12px] font-pmedium text-slate-900">
+                {row[column.field] || "--"}
+              </span>
+            </div>
+          ) : column.field === "email" ? (
+            <span className="flex items-center gap-1">
+              <Mail size={10} className="text-slate-400" />
+              {row.email || "--"}
+            </span>
+          ) : column.field === "status" ? (
+            <span className={statusPillClass(isActiveStatus(row.status) ? "Active" : "Inactive")}>
+              {isActiveStatus(row.status) ? "Active" : "Inactive"}
+            </span>
+          ) : column.field === "contact" || column.field === "phone" ? (
+            <span className="flex items-center gap-1">
+              <Phone size={10} className="text-slate-400" />
+              {row[column.field] || "--"}
+            </span>
+          ) : column.field === "lastUpdated" ? (
+            formatDateLabel(row[column.field])
+          ) : (
+            String(row[column.field] ?? "--")
+          ),
+      }))
+    : [
+        {
+          key: "partnerName",
+          header: "Partner",
+          render: (row) => (
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
+                {initials(row.partnerName)}
+              </div>
+              <span className="text-[12px] font-pmedium text-slate-900">
+                {row.partnerName || "--"}
+              </span>
+            </div>
+          ),
+        },
+        ...(companyAfterContact ? [] : [companyColumn]),
+        ...locationColumnDefs.map((column) => ({
+          key: column.field,
+          header: column.headerName,
+          render: (row) => row[column.field] || "--",
+        })),
+        ...(splitContact
+          ? [
+              {
+                key: "email",
+                header: "Email",
+                render: (row) => (
+                  <span className="flex items-center gap-1">
+                    <Mail size={10} className="text-slate-400" />
+                    {row.email || "--"}
+                  </span>
+                ),
+              },
+              {
+                key: "phone",
+                header: "Contact",
+                render: (row) => (
+                  <span className="flex items-center gap-1">
+                    <Phone size={10} className="text-slate-400" />
+                    {row.phone || "--"}
+                  </span>
+                ),
+              },
+            ]
+          : [
+              {
+                key: "contact",
+                header: "Contact",
+                render: (row) => (
+                  <div className="text-[11px] space-y-0.5">
+                    <p className="flex items-center gap-1">
+                      <Phone size={10} className="text-slate-400" />
+                      {row.phone || "--"}
+                    </p>
+                    <p className="flex items-center gap-1">
+                      <Mail size={10} className="text-slate-400" />
+                      {row.email || "--"}
+                    </p>
+                  </div>
+                ),
+              },
+            ]),
+        ...(companyAfterContact ? [companyColumn] : []),
+        {
+          key: "status",
+          header: "Status",
+          align: "center",
+          render: (row) => (
+            <span className={statusPillClass(row.status || "Pending")}>
+              {row.status || "Pending"}
+            </span>
+          ),
+        },
+        {
+          key: "lastUpdated",
+          header: "Last Updated",
+          render: (row) => formatDateLabel(row.lastUpdated),
+        },
+      ];
+
   if (isLoading) {
     return <ValueAddsLeadsTableSkeleton />;
   }
@@ -147,22 +258,17 @@ const ValueAddsPartnersTable = ({
         })}
       </div>
 
-      <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-        <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-slate-50/50">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-            <input
-              type="text"
-              data-tour="ag-search"
-              placeholder={`Search ${title.toLowerCase()} partners...`}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-            />
-          </div>
-
-          {dropdownFilters.length ? (
-            <div data-tour="value-adds-partners-filters" className="flex items-center justify-end gap-2 flex-wrap">
+      <DataTable
+        rows={visibleRows}
+        rowKey={(row) => row.id}
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder={`Search ${title.toLowerCase()} partners...`}
+        searchInputProps={{ "data-tour": "ag-search" }}
+        filtersProps={{ "data-tour": "value-adds-partners-filters" }}
+        filters={
+          dropdownFilters.length ? (
+            <>
               {dropdownFilters.map((filter) => (
                 <select
                   key={filter.field}
@@ -184,275 +290,73 @@ const ValueAddsPartnersTable = ({
                   ))}
                 </select>
               ))}
-            </div>
-          ) : null}
-        </div>
-
-        {isError ? (
-          <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-            <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-rose-50 text-rose-400">
-              <Target size={28} />
-            </div>
-            <p className="font-pmedium text-sm text-rose-500">Unable to load {title.toLowerCase()} partners.</p>
-            {errorMessage ? (
-              <p className="mt-1 max-w-xl text-[11px] font-pmedium text-slate-400">{errorMessage}</p>
-            ) : null}
-          </div>
-        ) : (
-        <div data-tour="value-adds-partners-table" className="overflow-x-auto flex-1">
-          <table className="w-full min-w-max text-left border-collapse">
-            <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest whitespace-nowrap border-b border-slate-100/60">
-              {exactTableColumns ? (
-                <tr>
-                  {exactTableColumns.map((column) => (
-                    <th key={column.field} className="px-5 py-4">{column.headerName}</th>
-                  ))}
-                  <th className={`px-5 py-4 text-center ${stickyActionHeaderClass}`}>Action</th>
-                </tr>
-              ) : (
-                <tr>
-                  <th className="px-5 py-4">Partner</th>
-                  {!companyAfterContact ? (
-                    <th className="px-5 py-4">{tableLabels.company || "Company"}</th>
-                  ) : null}
-                  {locationColumnDefs.map((column) => (
-                    <th key={column.field} className="px-5 py-4">{column.headerName}</th>
-                  ))}
-                  {splitContact ? (
-                    <>
-                      <th className="px-5 py-4">Email</th>
-                      <th className="px-5 py-4">Contact</th>
-                    </>
-                  ) : (
-                    <th className="px-5 py-4">Contact</th>
-                  )}
-                  {companyAfterContact ? (
-                    <th className="px-5 py-4">{tableLabels.company || "Company"}</th>
-                  ) : null}
-                  <th className="px-5 py-4 text-center">Status</th>
-                  <th className="px-5 py-4">Last Updated</th>
-                  <th className={`px-5 py-4 text-center ${stickyActionHeaderClass}`}>Action</th>
-                </tr>
-              )}
-            </thead>
-            <tbody className="divide-y divide-slate-100/60 whitespace-nowrap">
-              {filteredRows.length === 0 ? (
-                <tr>
-                  <td colSpan={tableColumnCount} className="text-center py-20 text-slate-400 font-pmedium">
-                    {emptyMessage}
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50/50 transition-colors group">
-                    {exactTableColumns ? (
-                      <>
-                        {exactTableColumns.map((column, index) => (
-                          <td
-                            key={column.field}
-                            className={`px-5 py-4 text-[12px] font-pmedium text-slate-700 ${column.className || ""}`}
-                          >
-                            {index === 0 ? (
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
-                                  {initials(row[column.field])}
-                                </div>
-                                <span className="text-[12px] font-pmedium text-slate-900">
-                                  {row[column.field] || "--"}
-                                </span>
-                              </div>
-                            ) : column.field === "email" ? (
-                              <span className="flex items-center gap-1">
-                                <Mail size={10} className="text-slate-400" />
-                                {row.email || "--"}
-                              </span>
-                            ) : column.field === "status" ? (
-                              <span className={statusPillClass(isActiveStatus(row.status) ? "Active" : "Inactive")}>
-                                {isActiveStatus(row.status) ? "Active" : "Inactive"}
-                              </span>
-                            ) : column.field === "contact" || column.field === "phone" ? (
-                              <span className="flex items-center gap-1">
-                                <Phone size={10} className="text-slate-400" />
-                                {row[column.field] || "--"}
-                              </span>
-                            ) : column.field === "lastUpdated" ? (
-                              formatDateLabel(row[column.field])
-                            ) : (
-                              String(row[column.field] ?? "--")
-                            )}
-                          </td>
-                        ))}
-                        <td className={`px-5 py-4 text-center ${stickyActionCellClass}`}>
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              data-tour="value-adds-partners-row-view"
-                              onClick={() => setSelectedRow(row)}
-                              title="View details"
-                              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                            >
-                              <Eye size={15} strokeWidth={2.5} />
-                            </button>
-                            {onEditRow ? (
-                              <button
-                                type="button"
-                                data-tour="value-adds-partners-row-edit"
-                                onClick={() => onEditRow(row)}
-                                title="Edit partner"
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                              >
-                                <Pencil size={15} strokeWidth={2.5} />
-                              </button>
-                            ) : null}
-                            {onToggleStatus ? (
-                              <button
-                                type="button"
-                                data-tour="value-adds-partners-row-toggle"
-                                onClick={() => onToggleStatus(row)}
-                                disabled={togglingStatusRowId === row.id}
-                                title={isActiveStatus(row.status) ? "Mark as Inactive" : "Mark as Active"}
-                                className={`p-1.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-60 ${
-                                  isActiveStatus(row.status)
-                                    ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
-                                    : "bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700"
-                                }`}
-                              >
-                                <Power size={15} strokeWidth={2.5} />
-                              </button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="px-5 py-4">
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
-                              {initials(row.partnerName)}
-                            </div>
-                            <span className="text-[12px] font-pmedium text-slate-900">
-                              {row.partnerName || "--"}
-                            </span>
-                          </div>
-                        </td>
-                        {!companyAfterContact ? (
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {row.companyName || "--"}
-                          </td>
-                        ) : null}
-                        {locationColumnDefs.map((column) => (
-                          <td key={column.field} className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {row[column.field] || "--"}
-                          </td>
-                        ))}
-                        {splitContact ? (
-                          <>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                              <span className="flex items-center gap-1">
-                                <Mail size={10} className="text-slate-400" />
-                                {row.email || "--"}
-                              </span>
-                            </td>
-                            <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                              <span className="flex items-center gap-1">
-                                <Phone size={10} className="text-slate-400" />
-                                {row.phone || "--"}
-                              </span>
-                            </td>
-                          </>
-                        ) : (
-                          <td className="px-5 py-4">
-                            <div className="text-[11px] font-pmedium text-slate-600 space-y-0.5">
-                              <p className="flex items-center gap-1">
-                                <Phone size={10} className="text-slate-400" />
-                                {row.phone || "--"}
-                              </p>
-                              <p className="flex items-center gap-1">
-                                <Mail size={10} className="text-slate-400" />
-                                {row.email || "--"}
-                              </p>
-                            </div>
-                          </td>
-                        )}
-                        {companyAfterContact ? (
-                          <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                            {row.companyName || "--"}
-                          </td>
-                        ) : null}
-                        <td className="px-5 py-4 text-center">
-                          <span className={statusPillClass(row.status || "Pending")}>
-                            {row.status || "Pending"}
-                          </span>
-                        </td>
-                        <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">
-                          {formatDateLabel(row.lastUpdated)}
-                        </td>
-                        <td className={`px-5 py-4 text-center ${stickyActionCellClass}`}>
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              data-tour="value-adds-partners-row-view"
-                              onClick={() => setSelectedRow(row)}
-                              title="View details"
-                              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                            >
-                              <Eye size={15} strokeWidth={2.5} />
-                            </button>
-                            {onEditRow ? (
-                              <button
-                                type="button"
-                                data-tour="value-adds-partners-row-edit"
-                                onClick={() => onEditRow(row)}
-                                title="Edit partner"
-                                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                              >
-                                <Pencil size={15} strokeWidth={2.5} />
-                              </button>
-                            ) : null}
-                            {onToggleStatus ? (
-                              <button
-                                type="button"
-                                data-tour="value-adds-partners-row-toggle"
-                                onClick={() => onToggleStatus(row)}
-                                disabled={togglingStatusRowId === row.id}
-                                title={isActiveStatus(row.status) ? "Mark as Inactive" : "Mark as Active"}
-                                className={`p-1.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-60 ${
-                                  isActiveStatus(row.status)
-                                    ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
-                                    : "bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700"
-                                }`}
-                              >
-                                <Power size={15} strokeWidth={2.5} />
-                              </button>
-                            ) : null}
-                          </div>
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-
-          {filteredRows.length > 0 ? (
-            <div
-              ref={loadMoreRef}
-              className="flex items-center justify-center gap-2 px-5 py-3 border-t border-slate-100/60 bg-slate-50/40 text-[11px] font-pmedium text-slate-500"
+            </>
+          ) : null
+        }
+        emptyText={
+          isError
+            ? [`Unable to load ${title.toLowerCase()} partners.`, errorMessage].filter(Boolean).join(" ")
+            : emptyMessage
+        }
+        emptyIcon={Target}
+        tableProps={{ "data-tour": "value-adds-partners-table" }}
+        columns={tableColumnDefs}
+        actions={(row) => (
+          <>
+            <button
+              type="button"
+              data-tour="value-adds-partners-row-view"
+              onClick={() => setSelectedRow(row)}
+              title="View details"
+              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
             >
-              {hasMore ? (
-                <>
-                  <Loader2 size={13} className="animate-spin text-slate-400" />
-                  Loading more partners…
-                </>
-              ) : (
-                `Showing ${visibleRows.length} of ${filteredRows.length} partners`
-              )}
-            </div>
-          ) : null}
-        </div>
+              <Eye size={15} strokeWidth={2.5} />
+            </button>
+            {onEditRow ? (
+              <button
+                type="button"
+                data-tour="value-adds-partners-row-edit"
+                onClick={() => onEditRow(row)}
+                title="Edit partner"
+                className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+              >
+                <Pencil size={15} strokeWidth={2.5} />
+              </button>
+            ) : null}
+            {onToggleStatus ? (
+              <button
+                type="button"
+                data-tour="value-adds-partners-row-toggle"
+                onClick={() => onToggleStatus(row)}
+                disabled={togglingStatusRowId === row.id}
+                title={isActiveStatus(row.status) ? "Mark as Inactive" : "Mark as Active"}
+                className={`p-1.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  isActiveStatus(row.status)
+                    ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
+                    : "bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700"
+                }`}
+              >
+                <Power size={15} strokeWidth={2.5} />
+              </button>
+            ) : null}
+          </>
         )}
-      </div>
+      />
+      {filteredRows.length > 0 ? (
+        <div
+          ref={loadMoreRef}
+          className="flex items-center justify-center gap-2 text-[11px] font-pmedium text-slate-500"
+        >
+          {hasMore ? (
+            <>
+              <Loader2 size={13} className="animate-spin text-slate-400" />
+              Loading more partners…
+            </>
+          ) : (
+            `Showing ${visibleRows.length} of ${filteredRows.length} partners`
+          )}
+        </div>
+      ) : null}
 
       {selectedRow ? (
         <div className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm flex items-center justify-center z-50 p-3" onClick={() => setSelectedRow(null)}>

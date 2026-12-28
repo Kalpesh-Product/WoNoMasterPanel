@@ -1,6 +1,6 @@
 // src/pages/Dashboard/FrontendDashboard/UploadSingleImage.jsx
-import React, { useRef, useState, useEffect, useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import React, { useRef, useState, useEffect } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { TextField, MenuItem } from "@mui/material";
 import { toast } from "sonner";
 import axios from "axios";
@@ -9,12 +9,10 @@ import useAxiosPrivate from "../../../../hooks/useAxiosPrivate";
 import { UploadCloud } from "lucide-react";
 import UploadResultSummary from "./UploadResultSummary";
 import { DropdownLogo, UploadCard, UploadPanel, UploadActions, muiFieldSx } from "./UploadUI";
-import { NOMADS_API_BASE_URL } from "../../../../constants/api";
+import useUploadCompanies, { UPLOAD_COMPANIES_QUERY_KEY } from "./useUploadCompanies";
 
-const API_BASE = NOMADS_API_BASE_URL;
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const UPLOAD_FILTERS_STORAGE_KEY = "dataUploadFilters";
-const COMPANY_LOGOS_QUERY_KEY = ["single-image-company-logos"];
 
 const UploadSingleImage = () => {
   const inputRef = useRef(null);
@@ -43,52 +41,19 @@ const UploadSingleImage = () => {
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  // ✅ fetch companies
-  const { data: companies = [], isLoading } = useQuery({
-    queryKey: ["companies"],
-    queryFn: async () => {
-      const res = await axios.get(`${API_BASE}/company/companiesma`);
-      return res.data;
-    },
-  });
-
-  const countries = useMemo(
-    () => [...new Set(companies.map((c) => c.country))],
-    [companies],
-  );
-  const types = useMemo(
-    () => [
-      ...new Set(
-        companies
-          .filter((c) => c.country === country)
-          .map((c) => c.companyType),
-      ),
-    ],
-    [companies, country],
-  );
-  const filteredCompanies = companies.filter(
-    (c) => c.country === country && c.companyType === companyType,
-  );
-  const { data: companyLogos } = useQuery({
-    queryKey: [...COMPANY_LOGOS_QUERY_KEY, companyType],
-    enabled: filteredCompanies.length > 0,
-    queryFn: async ({ signal }) => {
-      const { data } = await axios.get(`${API_BASE}/company/companies`, {
-        params: { type: companyType },
-        signal,
-      });
-
-      return Object.fromEntries(
-        data.map(({ _id, logo }) => [
-          _id,
-          typeof logo === "string" ? logo : logo?.url,
-        ]),
-      );
-    },
-  });
+  const {
+    options,
+    countries,
+    types,
+    companies,
+    isLoading,
+    isCompaniesLoading,
+    isOptionsError,
+    isCompaniesError,
+  } = useUploadCompanies(country, companyType);
 
   useEffect(() => {
-    if (!companies.length) return;
+    if (!options.length) return;
 
     const savedFilters = safeParseJSON(
       localStorage.getItem(UPLOAD_FILTERS_STORAGE_KEY),
@@ -101,7 +66,7 @@ const UploadSingleImage = () => {
 
     const typesForCountry = [
       ...new Set(
-        companies
+        options
           .filter((c) => c.country === resolvedCountry)
           .map((c) => c.companyType),
       ),
@@ -113,10 +78,10 @@ const UploadSingleImage = () => {
 
     setCountry(resolvedCountry);
     setCompanyType(resolvedCompanyType);
-  }, [companies, countries]);
+  }, [options, countries]);
 
   useEffect(() => {
-    if (!companies.length) return;
+    if (!options.length) return;
 
     localStorage.setItem(
       UPLOAD_FILTERS_STORAGE_KEY,
@@ -125,7 +90,7 @@ const UploadSingleImage = () => {
         companyType,
       }),
     );
-  }, [companies, country, companyType]);
+  }, [options, country, companyType]);
 
   useEffect(() => {
     if (companyType && !types.includes(companyType)) {
@@ -180,7 +145,7 @@ const UploadSingleImage = () => {
     onSuccess: (data, { type }) => {
       toast.success(data?.message || "Upload successful");
       if (type === "logo") {
-        queryClient.invalidateQueries({ queryKey: COMPANY_LOGOS_QUERY_KEY });
+        queryClient.invalidateQueries({ queryKey: UPLOAD_COMPANIES_QUERY_KEY });
       }
       setFile(null);
       setPreview(null);
@@ -255,7 +220,7 @@ const UploadSingleImage = () => {
   };
 
   useEffect(() => {
-    if (isLoading || !companies.length) return;
+    if (isLoading || !options.length) return;
 
     const params = new URLSearchParams(location.search);
     if (params.get("autoFill") === "true") {
@@ -274,7 +239,7 @@ const UploadSingleImage = () => {
         console.error("Failed to parse upload context:", err);
       }
     }
-  }, [location.search, companies, isLoading]);
+  }, [location.search, options, isLoading]);
 
   return (
     <UploadCard
@@ -284,6 +249,8 @@ const UploadSingleImage = () => {
       <UploadPanel>
           {isLoading ? (
             <p className="text-xs font-pmedium text-slate-500">Loading companies...</p>
+          ) : isOptionsError ? (
+            <p role="alert" className="text-xs font-pmedium text-rose-600">Could not load companies. Please refresh the page.</p>
           ) : (
             <>
               {/* Country / Company Type / Company */}
@@ -334,11 +301,11 @@ const UploadSingleImage = () => {
                 select
                 size="small"
                 fullWidth
-                label="Company"
+                label={isCompaniesLoading ? "Loading companies..." : isCompaniesError ? "Could not load companies" : "Company"}
                 value={companyId}
                 sx={muiFieldSx}
                 onChange={(e) => setCompanyId(e.target.value)}
-                disabled={!companyType}
+                disabled={!companyType || isCompaniesLoading}
                 SelectProps={{
                   MenuProps: {
                     PaperProps: {
@@ -346,7 +313,7 @@ const UploadSingleImage = () => {
                     },
                   },
                   renderValue: (selected) => {
-                    const company = filteredCompanies.find(
+                    const company = companies.find(
                       (c) => c._id === selected,
                     );
                     return company ? company.companyName : "";
@@ -367,7 +334,7 @@ const UploadSingleImage = () => {
                   />
                 </MenuItem>
 
-                {filteredCompanies
+                {companies
                   .filter((c) =>
                     c.companyName
                       .toLowerCase()
@@ -375,7 +342,7 @@ const UploadSingleImage = () => {
                   )
                   .map((c) => (
                     <MenuItem key={c._id} value={c._id}>
-                      <DropdownLogo src={companyLogos?.[c._id]} />
+                      <DropdownLogo src={c.logo?.url || c.logo} />
                       {c.companyName}
                     </MenuItem>
                   ))}

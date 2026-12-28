@@ -10,6 +10,7 @@ import useAxiosPrivate from "../../../../hooks/useAxiosPrivate";
 import UploadResultSummary from "./UploadResultSummary";
 import { UploadCard, UploadPanel, UploadActions, ExistingImageThumb, muiFieldSx } from "./UploadUI";
 import { NOMADS_API_BASE_URL } from "../../../../constants/api";
+import useUploadCompanies from "./useUploadCompanies";
 
 const API_BASE = NOMADS_API_BASE_URL;
 const MAX_FILES = 10;
@@ -48,18 +49,20 @@ const BulkUploadImages = () => {
     };
   }, [images]);
 
-  // ✅ fetch companies
-  const { data: companies = [], isLoading } = useQuery({
-    queryKey: ["companies"],
-    queryFn: async () => {
-      const res = await axios.get(`${API_BASE}/company/companiesma`);
-      return res.data;
-    },
-  });
+  const {
+    options,
+    countries,
+    types,
+    companies,
+    isLoading,
+    isCompaniesLoading,
+    isOptionsError,
+    isCompaniesError,
+  } = useUploadCompanies(country, companyType);
 
   // ✅ Prefill from session storage if available
   useEffect(() => {
-    if (isLoading || !companies.length) return;
+    if (isLoading || !options.length) return;
     try {
       const context = JSON.parse(
         sessionStorage.getItem("uploadContext") || "{}",
@@ -74,28 +77,10 @@ const BulkUploadImages = () => {
     } catch (err) {
       console.error("Failed to parse upload context:", err);
     }
-  }, [companies, isLoading]);
-
-  const countries = useMemo(
-    () => [...new Set(companies.map((c) => c.country))],
-    [companies],
-  );
-  const types = useMemo(
-    () => [
-      ...new Set(
-        companies
-          .filter((c) => c.country === country)
-          .map((c) => c.companyType),
-      ),
-    ],
-    [companies, country],
-  );
-  const filteredCompanies = companies.filter(
-    (c) => c.country === country && c.companyType === companyType,
-  );
+  }, [options, isLoading]);
 
   useEffect(() => {
-    if (!companies.length) return;
+    if (!options.length) return;
 
     const savedFilters = safeParseJSON(
       localStorage.getItem(UPLOAD_FILTERS_STORAGE_KEY),
@@ -108,7 +93,7 @@ const BulkUploadImages = () => {
 
     const typesForCountry = [
       ...new Set(
-        companies
+        options
           .filter((c) => c.country === resolvedCountry)
           .map((c) => c.companyType),
       ),
@@ -120,10 +105,10 @@ const BulkUploadImages = () => {
 
     setCountry(resolvedCountry);
     setCompanyType(resolvedCompanyType);
-  }, [companies, countries]);
+  }, [options, countries]);
 
   useEffect(() => {
-    if (!companies.length) return;
+    if (!options.length) return;
 
     localStorage.setItem(
       UPLOAD_FILTERS_STORAGE_KEY,
@@ -132,7 +117,7 @@ const BulkUploadImages = () => {
         companyType,
       }),
     );
-  }, [companies, country, companyType]);
+  }, [options, country, companyType]);
 
   useEffect(() => {
     if (companyType && !types.includes(companyType)) {
@@ -145,7 +130,7 @@ const BulkUploadImages = () => {
   // company) accounts for what's already there, not just this session's pick.
   const { data: fetchedListing } = useQuery({
     queryKey: ["company-images", companyId, companyType],
-    enabled: !!companyId && !!companyType,
+    enabled: companies.some((c) => c._id === companyId),
     queryFn: async () => {
       const company = companies.find((c) => c._id === companyId);
       if (!company?.companyId) return [];
@@ -309,6 +294,8 @@ const BulkUploadImages = () => {
       <UploadPanel>
           {isLoading ? (
             <p className="text-xs font-pmedium text-slate-500">Loading companies...</p>
+          ) : isOptionsError ? (
+            <p role="alert" className="text-xs font-pmedium text-rose-600">Could not load companies. Please refresh the page.</p>
           ) : (
             <>
               {/* Country / Company Type / Company */}
@@ -361,14 +348,14 @@ const BulkUploadImages = () => {
                 select
                 size="small"
                 fullWidth
-                label="Company"
+                label={isCompaniesLoading ? "Loading companies..." : isCompaniesError ? "Could not load companies" : "Company"}
                 value={companyId}
                 sx={muiFieldSx}
                 onChange={(e) => {
                   setCompanyId(e.target.value);
                   setImages([]);
                 }}
-                disabled={!companyType}
+                disabled={!companyType || isCompaniesLoading}
                 SelectProps={{
                   MenuProps: {
                     PaperProps: {
@@ -376,7 +363,7 @@ const BulkUploadImages = () => {
                     },
                   },
                   renderValue: (selected) => {
-                    const company = filteredCompanies.find(
+                    const company = companies.find(
                       (c) => c._id === selected,
                     );
                     return company ? company.companyName : "";
@@ -397,7 +384,7 @@ const BulkUploadImages = () => {
                   />
                 </MenuItem>
 
-                {filteredCompanies
+                {companies
                   .filter((c) =>
                     c.companyName
                       .toLowerCase()

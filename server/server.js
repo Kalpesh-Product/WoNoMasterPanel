@@ -10,6 +10,7 @@ const cors = require("cors");
 const multer = require("multer");
 const path = require("path");
 const mongoose = require("mongoose");
+const { buildExistingIndexes } = require("./utils/lazyCollections"); // keep above anything that loads a model
 const cookieParser = require("cookie-parser");
 const { corsConfig } = require("./config/corsConfig");
 const connectDb = require("./config/db");
@@ -91,7 +92,9 @@ const app = express();
 const PORT = process.env.PORT || 5007;
 app.set("trust proxy", true);
 
-connectDb(process.env.DB_URL);
+connectDb(process.env.DB_URL)
+  .then(buildExistingIndexes)
+  .catch((error) => console.error("Index build error:", error?.message || error));
 
 app.use(credentials);
 app.use(cors(corsConfig));

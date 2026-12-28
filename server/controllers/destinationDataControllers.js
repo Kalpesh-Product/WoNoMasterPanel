@@ -22,6 +22,7 @@ const REFRESH_RETRY_MS = 30 * 1000;
 // served from cache while a refresh happens in the background (see
 // getCachedDestinationStats below).
 const FETCH_TIMEOUT_MS = 3 * 60 * 1000;
+const LISTING_DETAILS_TIMEOUT_MS = 60 * 1000;
 const NOMADS_BASE_URL = String(
   process.env.NOMADS_BASE_URL || "http://localhost:3000/api",
 ).replace(/\/+$/, "");
@@ -36,6 +37,7 @@ const destinationRefreshPromises = {
 };
 const destinationRefreshAttempts = { content: 0, listings: 0 };
 const nomadsCompanyListingsCache = { items: null, fetchedAt: 0 };
+let nomadListingGroupsCache = { items: null, fetchedAt: 0 };
 let nomadsCompanyListingsRefreshPromise = null;
 let nomadsListingsRefreshAttemptAt = 0;
 const toArray = (payload) => {
@@ -177,9 +179,10 @@ const normalizeDestination = (row) =>
     "-",
   );
 
-const requestNomadsRows = async (path, timeout = FETCH_TIMEOUT_MS) => {
+const requestNomadsRows = async (path, timeout = FETCH_TIMEOUT_MS, params) => {
   const response = await axios.get(`${NOMADS_BASE_URL}${path}`, {
     timeout,
+    params,
     headers: process.env.NOMADS_ADMIN_API_KEY
       ? { "x-admin-api-key": process.env.NOMADS_ADMIN_API_KEY }
       : {},
@@ -196,8 +199,8 @@ const fetchNomadsRows = async (path) => {
   }
 };
 
-// Listing details still read the full listing records. The summary uses
-// grouped counts when the Nomads server supports them.
+// Every full listing record (~75 MB), for bulk update previews. Pages must use
+// the grouped counts or a filtered request instead.
 const refreshNomadsCompanyListingsCache = () => {
   if (!nomadsCompanyListingsRefreshPromise) {
     nomadsCompanyListingsRefreshPromise = (async () => {
@@ -270,13 +273,40 @@ const fetchNomadsCompanyListings = async () => {
 
 const fetchNomadListingCounts = async () => {
   try {
-    return await requestNomadsRows("/company/destination-listing-counts", 15000);
+    const items = await requestNomadsRows("/company/destination-listing-counts", 15000);
+    nomadListingGroupsCache = { items, fetchedAt: Date.now() };
+    return items;
   } catch (error) {
     if (error.response?.status !== 404) throw error;
 
     // A Master Panel deployment may precede the new Nomads endpoint.
     return fetchNomadsCompanyListings();
   }
+};
+
+// The summary page has usually just loaded these, so opening a destination
+// normally costs only the one filtered listing request.
+const getNomadListingGroups = () =>
+  nomadListingGroupsCache.items?.length &&
+  Date.now() - nomadListingGroupsCache.fetchedAt < CACHE_TTL_MS
+    ? nomadListingGroupsCache.items
+    : fetchNomadListingCounts();
+
+const fetchDestinationListings = async (destinationKey, requestedType) => {
+  const locations = new Map();
+  (await getNomadListingGroups()).forEach((group) => {
+    if (!listingTypeMatches(group?.companyType, requestedType)) return;
+    if (!isSameDestinationKey(normalizeKey(normalizeDestination(group)), destinationKey)) return;
+    const { companyType: type, country, state } = group;
+    locations.set(JSON.stringify([type, country, state]), { type, country, state });
+  });
+
+  const rows = await Promise.all(
+    [...locations.values()].map((params) =>
+      requestNomadsRows("/company/companies", LISTING_DETAILS_TIMEOUT_MS, params),
+    ),
+  );
+  return rows.flat();
 };
 
 let destinationSourcesPromise;
@@ -541,22 +571,19 @@ const hasListingData = (item) =>
   0;
 
 const getDestinationListingDetails = async (req, res) => {
-  const {
-    items: listings,
-    isRefreshing,
-    isInitialLoading,
-  } = getNomadsCompanyListingsState();
   const requestedType = req.query.detailType;
   const destinationKey = normalizeKey(req.query.destination);
   const search = normalizeSearchValue(req.query.search);
+  if (!destinationKey) {
+    return res.status(400).json({ message: "destination is required" });
+  }
+  const listings = await fetchDestinationListings(destinationKey, requestedType);
 
   let filtered = listings.filter((listing) => {
     if (listing?.isActive === false || listing?.isDeleted === true) return false;
     if (!listingTypeMatches(listing?.companyType, requestedType)) return false;
-    if (destinationKey) {
-      const listingDestinationKey = normalizeKey(normalizeDestination(listing));
-      if (!isSameDestinationKey(listingDestinationKey, destinationKey)) return false;
-    }
+    const listingDestinationKey = normalizeKey(normalizeDestination(listing));
+    if (!isSameDestinationKey(listingDestinationKey, destinationKey)) return false;
     if (search) {
       return [
         listing.companyName,
@@ -594,15 +621,13 @@ const getDestinationListingDetails = async (req, res) => {
     limit,
     total,
     hasMore: page * limit < total,
-    isRefreshing,
-    isInitialLoading,
   });
 };
 
 const getDestinationsData = async (req, res, next) => {
   try {
     if (normalizeSearchValue(req.query.tab) === "listings" && req.query.detailType) {
-      return getDestinationListingDetails(req, res);
+      return await getDestinationListingDetails(req, res);
     }
 
     const activeTab = normalizeSearchValue(req.query.tab) === "listings" ? "listings" : "content";

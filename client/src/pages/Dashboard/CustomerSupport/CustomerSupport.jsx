@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Search, Eye, AlertCircle, Clock, CheckCircle2, ExternalLink } from "lucide-react";
+import { Eye, AlertCircle, Clock, CheckCircle2, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import PageFrame from "../../../components/Pages/PageFrame";
 import ThreeDotMenu from "../../../components/ThreeDotMenu";
@@ -8,6 +8,7 @@ import DetalisFormatted from "../../../components/DetalisFormatted";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { queryClient } from "../../../main";
 import { statusPillClass } from "../../../lib/status-pill";
+import DataTable from "../../../components/Tables/DataTable";
 
 const formatDateTime = (value) => {
   if (!value) return "-";
@@ -219,137 +220,128 @@ const CustomerSupport = () => {
         </div>
 
         {/* Status Filter + Search */}
-        <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-          <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
-            <div className="flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden">
+        <DataTable
+          rows={filteredData}
+          rowKey={(ticket) => ticket.supportTicketId || ticket.id}
+          loading={isPending}
+          emptyText="No tickets found."
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search tickets..."
+          filters={
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter by status"
+              className={`rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium outline-none cursor-pointer focus:ring-2 focus:ring-[#2563EB]/20 ${
+                statusFilter === "All"
+                  ? "border-slate-200/60 text-slate-600"
+                  : "border-[#2563EB]/40 text-[#2563EB]"
+              }`}
+            >
               {statusFilters.map((status) => (
-                <button
-                  key={status}
-                  onClick={() => setStatusFilter(status)}
-                  className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${
-                    statusFilter === status
-                      ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200"
-                      : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"
-                  }`}
-                >
-                  {status === "Open" ? "Raised" : status}
-                </button>
+                <option key={status} value={status}>
+                  {status === "All" ? "All status" : status === "Open" ? "Raised" : status}
+                </option>
               ))}
-            </div>
-            <div className="flex items-center gap-3 w-full xl:w-auto flex-wrap sm:flex-nowrap">
-              <div className="relative flex-1 min-w-[180px]">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                <input
-                  type="text"
-                  placeholder="Search tickets..."
-                  className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+            </select>
+          }
+          columns={[
+            {
+              key: "ticketId",
+              header: "Ticket ID",
+              render: (ticket) => (
+                <div className="font-pmedium text-slate-600">{ticket.ticketNumber}</div>
+              ),
+            },
+            {
+              key: "title",
+              header: "Title",
+              render: (ticket) => (
+                <div className="font-pmedium text-[#0F172A] text-[13px] truncate max-w-[200px]">{ticket.title}</div>
+              ),
+            },
+            {
+              key: "company",
+              header: "Company",
+              render: (ticket) => ticket.companyName,
+            },
+            {
+              key: "requestedBy",
+              header: "Requested By",
+              render: (ticket) => ticket.requestedBy,
+            },
+            {
+              key: "requestedAt",
+              header: "Requested At",
+              render: (ticket) => ticket.requestedAt,
+            },
+            {
+              key: "status",
+              header: "Status",
+              align: "center",
+              render: (ticket) => (
+                <span className={statusPillClass(ticket.ticketStatus)}>{ticket.ticketStatus}</span>
+              ),
+            },
+          ]}
+          actionsHeader="Actions"
+          actions={(ticket) => (
+            <>
+              <button
+               type="button"
+               onClick={() => handleView(ticket)}
+               title="View details"
+               className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
+             >
+               <Eye size={15} strokeWidth={2.5} />
+             </button>
+              {ticket.requestedById && ticket.workspaceId ? (
+                <button
+                  type="button"
+                  onClick={() => viewAs(ticket.supportTicketId)}
+                  disabled={isViewAsLoading}
+                  title="View As"
+                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-50"
+                >
+                  <ExternalLink size={15} strokeWidth={2.5} />
+                </button>
+              ) : null}
+              {getAvailableStatusActions(ticket.ticketStatus).length > 0 && (
+                <ThreeDotMenu
+                  rowId={ticket.supportTicketId}
+                  isLoading={isStatusUpdating}
+                  menuItems={getAvailableStatusActions(ticket.ticketStatus).map(
+                    (status) => ({
+                      label: status,
+                      onClick: () => {
+                        if (status === "Pending") {
+                          const message = window.prompt(
+                            "Enter resolution message for the user:"
+                          );
+                          if (!message || !message.trim()) {
+                            toast.error("Resolution message is required for Pending status");
+                            return;
+                          }
+                          updateStatus({
+                            supportTicketId: ticket.supportTicketId,
+                            status,
+                            resolutionMessage: message.trim(),
+                          });
+                          return;
+                        }
+                        updateStatus({
+                          supportTicketId: ticket.supportTicketId,
+                          status,
+                        });
+                      },
+                    }),
+                  )}
                 />
-              </div>
-            </div>
-          </div>
-
-          {/* Table */}
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                <tr>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Ticket ID</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Title</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Company</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Requested By</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">Requested At</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Status</th>
-                  <th className="px-5 py-3.5 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {isPending ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-20 text-slate-400 font-pmedium">Loading...</td>
-                  </tr>
-                ) : filteredData.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="text-center py-20 text-slate-400 font-pmedium">No tickets found.</td>
-                  </tr>
-                ) : (
-                  filteredData.map((ticket) => (
-                    <tr key={ticket.supportTicketId || ticket.id} className="hover:bg-slate-50/50 transition-colors group">
-                      <td className="px-5 py-4 align-top whitespace-nowrap">
-                        <div className="font-pmedium text-slate-600">{ticket.ticketNumber}</div>
-                      </td>
-                      <td className="px-5 py-4 align-top">
-                        <div className="font-pmedium text-[#0F172A] text-[13px] truncate max-w-[200px]">{ticket.title}</div>
-                      </td>
-                      <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 whitespace-nowrap">{ticket.companyName}</td>
-                      <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 whitespace-nowrap">{ticket.requestedBy}</td>
-                      <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600 whitespace-nowrap">{ticket.requestedAt}</td>
-                      <td className="px-5 py-4 align-top text-center">
-                        <span className={statusPillClass(ticket.ticketStatus)}>{ticket.ticketStatus}</span>
-                      </td>
-                      <td className="px-5 py-4 align-top text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
-                           <button
-                            type="button"
-                            onClick={() => handleView(ticket)}
-                            title="View details"
-                            className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all"
-                          >
-                            <Eye size={15} strokeWidth={2.5} />
-                          </button>
-                          {ticket.requestedById && ticket.workspaceId ? (
-                            <button
-                              type="button"
-                              onClick={() => viewAs(ticket.supportTicketId)}
-                              disabled={isViewAsLoading}
-                              title="View As"
-                              className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-50"
-                            >
-                              <ExternalLink size={15} strokeWidth={2.5} />
-                            </button>
-                          ) : null}
-                          {getAvailableStatusActions(ticket.ticketStatus).length > 0 && (
-                            <ThreeDotMenu
-                              rowId={ticket.supportTicketId}
-                              isLoading={isStatusUpdating}
-                              menuItems={getAvailableStatusActions(ticket.ticketStatus).map(
-                                (status) => ({
-                                  label: status,
-                                  onClick: () => {
-                                    if (status === "Pending") {
-                                      const message = window.prompt(
-                                        "Enter resolution message for the user:"
-                                      );
-                                      if (!message || !message.trim()) {
-                                        toast.error("Resolution message is required for Pending status");
-                                        return;
-                                      }
-                                      updateStatus({
-                                        supportTicketId: ticket.supportTicketId,
-                                        status,
-                                        resolutionMessage: message.trim(),
-                                      });
-                                      return;
-                                    }
-                                    updateStatus({
-                                      supportTicketId: ticket.supportTicketId,
-                                      status,
-                                    });
-                                  },
-                                }),
-                              )}
-                            />
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              )}
+            </>
+          )}
+        />
       </div>
 
       {/* View Modal */}

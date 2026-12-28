@@ -9,9 +9,7 @@ import {
   Edit,
   GitCompare,
   Globe,
-  Layers3,
   Plus,
-  Search,
   Target,
   X,
   XCircle,
@@ -42,6 +40,7 @@ import {
 } from "../../../constants/algo2Attributes";
 import { downloadCsv } from "../../../utils/csvExport";
 import Algo2MathDrawer from "./Algo2MathDrawer";
+import DataTable, { DataTableButton } from "../../../components/Tables/DataTable";
 
 const WORLD_RANKING_ENDPOINT = `${NOMADS_API_BASE_URL}/state-wise-weight-v2`;
 
@@ -791,12 +790,27 @@ const WorldRankingWeightsV2 = () => {
                 averageScore={stats.average}
               />
 
-              <section className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[500px]">
-                <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col gap-3 bg-slate-50/50">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2 text-[10px] font-pmedium uppercase tracking-widest text-slate-400">
-                      <Layers3 size={13} /> Hierarchical filters
-                    </div>
+              <p className="px-1 text-[10px] font-pmedium text-slate-400">
+                Ranks are recalculated on every attribute change from the 24 normalized base
+                weights — stored ranks are never reused for this view.
+              </p>
+              <DataTable
+                rows={filteredRows}
+                rowKey={(row) => row._id || `${row.dynamicRank}-${getDestinationName(row)}`}
+                minWidth={900}
+                emptyText={
+                  isError
+                    ? "Could not load world ranking (Algo 2.0) data. Please verify World Ranking V2 API connectivity."
+                    : "No entries found."
+                }
+                tableProps={{ "data-tour": "world-ranking-weights-v2-table" }}
+                emptyIcon={Globe}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Search destination, country, continent..."
+                searchWrapperProps={{ "data-tour": "world-ranking-weights-v2-search" }}
+                filters={
+                  <>
                     <select
                       value={selectedCategory}
                       onChange={(event) => handleCategoryChange(event.target.value)}
@@ -821,151 +835,115 @@ const WorldRankingWeightsV2 = () => {
                         </option>
                       ))}
                     </select>
-                    <div className="relative flex-1 min-w-[200px] max-w-sm" data-tour="world-ranking-weights-v2-search">
-                      <Search
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                        size={15}
-                      />
-                      <input
-                        type="text"
-                        placeholder="Search destination, country, continent..."
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-pmedium text-[#0F172A] outline-none focus:border-[#2563EB] placeholder:text-slate-400"
-                      />
-                    </div>
+                  </>
+                }
+                toolbarActions={
+                  <DataTableButton icon={Plus} onClick={handleOpenAddModal} data-tour="world-ranking-weights-v2-add">
+                    Add Entry
+                  </DataTableButton>
+                }
+                columns={[
+                  {
+                    key: "rank",
+                    header: "Rank",
+                    render: (row) => (
+                      <div className="text-slate-500">
+                        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-lg bg-slate-100 px-1.5 text-[10px] font-pmedium text-slate-600">
+                          #{row.dynamicRank}
+                        </span>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "destination",
+                    header: "Destination",
+                    render: (row) => (
+                      <div className="text-[#0F172A]">
+                        {getDestinationName(row)}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "country",
+                    header: "Country",
+                    render: (row) => row.country || "-",
+                  },
+                  {
+                    key: "continent",
+                    header: "Continent",
+                    render: (row) => row.continent || "-",
+                  },
+                  {
+                    key: "attributeScore",
+                    header: "Attribute Score",
+                    align: "center",
+                    render: (row) => (
+                      <div className="text-slate-900">
+                        {fmtNumber(row.attributeScore, 2)}
+                        <span className="text-[10px] font-pregular text-slate-400"> / 10</span>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "semanticBadge",
+                    header: "Semantic Badge",
+                    render: (row) => (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${tierPillClass(row.semanticBadge, activeTierLabels)}`}
+                      >
+                        {row.semanticBadge || "-"}
+                      </span>
+                    ),
+                  },
+                ]}
+                actionsHeader="Actions"
+                actions={(row, index) => (
+                  <div className="inline-flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={handleOpenAddModal}
-                      data-tour="world-ranking-weights-v2-add"
-                      className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2.5 text-[11px] font-pmedium text-white shadow-sm transition-colors hover:bg-blue-700"
+                      onClick={() => setMathRow(row)}
+                      aria-label={`Show math for ${getDestinationName(row)}`}
+                      data-tour={index === 0 ? "world-ranking-weights-v2-action-math" : undefined}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
                     >
-                      <Plus size={13} /> Add Entry
+                      <Calculator size={12} /> Math
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(row, true)}
+                      aria-label={`Edit ${getDestinationName(row)}`}
+                      data-tour={index === 0 ? "world-ranking-weights-v2-action-edit" : undefined}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
+                    >
+                      <Edit size={12} /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(row)}
+                      disabled={
+                        isTogglingActive && togglingVariables?.id === row._id
+                      }
+                      aria-label={
+                        row.isActive === true || row.isActive === "true"
+                          ? "Disable entry"
+                          : "Enable entry"
+                      }
+                      data-tour={index === 0 ? "world-ranking-weights-v2-action-toggle" : undefined}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition-colors disabled:opacity-50 ${
+                        row.isActive === true || row.isActive === "true"
+                          ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
+                          : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                      }`}
+                    >
+                      {row.isActive === true || row.isActive === "true" ? (
+                        <CheckCircle2 size={12} />
+                      ) : (
+                        <XCircle size={12} />
+                      )}
                     </button>
                   </div>
-                  <p className="text-[10px] font-pmedium text-slate-400">
-                    Ranks are recalculated on every attribute change from the 24 normalized base
-                    weights — stored ranks are never reused for this view.
-                  </p>
-                </div>
-
-                {isError ? (
-                  <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                    <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-400">
-                      <XCircle size={28} />
-                    </div>
-                    <p className="text-red-500 font-semibold font-pmedium">
-                      Could not load world ranking (Algo 2.0) data.
-                    </p>
-                    <p className="text-xs text-slate-400 mt-1">
-                      Please verify World Ranking V2 API connectivity.
-                    </p>
-                  </div>
-                ) : filteredRows.length === 0 ? (
-                  <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                    <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                      <Globe size={28} />
-                    </div>
-                    <p className="text-slate-400 font-semibold font-pmedium">No entries found.</p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto flex-1" data-tour="world-ranking-weights-v2-table">
-                    <table className="w-full min-w-[900px] text-left">
-                      <thead className="border-b border-slate-100 bg-white text-[10px] font-pmedium uppercase tracking-widest text-slate-400">
-                        <tr>
-                          <th className="px-5 py-3">Rank</th>
-                          <th className="px-5 py-3">Destination</th>
-                          <th className="px-5 py-3">Country</th>
-                          <th className="px-5 py-3">Continent</th>
-                          <th className="px-5 py-3 text-center">Attribute Score</th>
-                          <th className="px-5 py-3 text-left">Semantic Badge</th>
-                          <th className="px-5 py-3 text-center">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredRows.map((row, index) => (
-                          <tr
-                            key={row._id || `${row.dynamicRank}-${getDestinationName(row)}`}
-                            className="transition-colors hover:bg-slate-50/70"
-                          >
-                            <td className="px-5 py-3.5 font-pmedium text-slate-500">
-                              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-lg bg-slate-100 px-1.5 text-[10px] font-pmedium text-slate-600">
-                                #{row.dynamicRank}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3.5 font-pmedium text-[#0F172A]">
-                              {getDestinationName(row)}
-                            </td>
-                            <td className="px-5 py-3.5 font-pmedium text-slate-600">
-                              {row.country || "-"}
-                            </td>
-                            <td className="px-5 py-3.5 font-pmedium text-slate-600">
-                              {row.continent || "-"}
-                            </td>
-                            <td className="px-5 py-3.5 text-center font-pmedium text-slate-900">
-                              {fmtNumber(row.attributeScore, 2)}
-                              <span className="text-[10px] font-pregular text-slate-400"> / 10</span>
-                            </td>
-                            <td className="px-5 py-3.5">
-                              <span
-                                className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider ${tierPillClass(row.semanticBadge, activeTierLabels)}`}
-                              >
-                                {row.semanticBadge || "-"}
-                              </span>
-                            </td>
-                            <td className="px-5 py-3.5 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setMathRow(row)}
-                                  aria-label={`Show math for ${getDestinationName(row)}`}
-                                  data-tour={index === 0 ? "world-ranking-weights-v2-action-math" : undefined}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
-                                >
-                                  <Calculator size={12} /> Math
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEdit(row, true)}
-                                  aria-label={`Edit ${getDestinationName(row)}`}
-                                  data-tour={index === 0 ? "world-ranking-weights-v2-action-edit" : undefined}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-[10px] font-pmedium text-slate-600 transition-colors hover:bg-blue-50 hover:text-[#2563EB]"
-                                >
-                                  <Edit size={12} /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleActive(row)}
-                                  disabled={
-                                    isTogglingActive && togglingVariables?.id === row._id
-                                  }
-                                  aria-label={
-                                    row.isActive === true || row.isActive === "true"
-                                      ? "Disable entry"
-                                      : "Enable entry"
-                                  }
-                                  data-tour={index === 0 ? "world-ranking-weights-v2-action-toggle" : undefined}
-                                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[10px] font-pmedium transition-colors disabled:opacity-50 ${
-                                    row.isActive === true || row.isActive === "true"
-                                      ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-100"
-                                      : "bg-slate-100 text-slate-500 hover:bg-slate-200"
-                                  }`}
-                                >
-                                  {row.isActive === true || row.isActive === "true" ? (
-                                    <CheckCircle2 size={12} />
-                                  ) : (
-                                    <XCircle size={12} />
-                                  )}
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
                 )}
-              </section>
+              />
             </>
           )}
         </div>

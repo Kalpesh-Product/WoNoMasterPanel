@@ -6,6 +6,7 @@ import { Power, RotateCcw, Trash2, X } from "lucide-react";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { statusPillClass } from "../../../lib/status-pill";
+import DataTable from "../../../components/Tables/DataTable";
 
 const formatDateTime = (value) => {
     if (!value) return "-";
@@ -238,146 +239,124 @@ const UnitsManagement = () => {
                         </div>
                     ) : null}
 
-                    <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[400px]">
-                        <div className="overflow-x-auto flex-1">
-                            <table data-tour="units-table" className="w-full text-left border-collapse">
-                                <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                                    <tr>
-                                        <th className="px-5 py-4 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">
-                                            Unit
-                                        </th>
-                                        <th className="px-5 py-4 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">
-                                            Business Name
-                                        </th>
-                                        <th className="px-5 py-4 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">
-                                            Plan
-                                        </th>
-                                        <th className="px-5 py-4 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">
-                                            Status
-                                        </th>
-                                        <th className="px-5 py-4 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">
-                                            Recovery Requested
-                                        </th>
-                                        <th className="px-5 py-4 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-left">
-                                            Created
-                                        </th>
-                                        <th className="px-5 py-4 text-[11px] font-pmedium text-slate-400 uppercase tracking-widest text-center">
-                                            Actions
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {units.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={7} className="text-center py-20 text-slate-400 font-pmedium">
-                                                No units found for this company.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        units.map((unit) => {
-                                            return (
-                                                <tr
-                                                    key={unit.id}
-                                                    className="hover:bg-slate-50/50 transition-colors group"
-                                                >
-                                                    <td className="px-5 py-4 align-top">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="font-pmedium text-[13px] text-slate-900">
-                                                                {unit.workspaceName || "-"}
-                                                            </span>
-                                                            {unit.isMain ? (
-                                                                <span className={statusPillClass("Active")}>Main</span>
-                                                            ) : null}
-                                                        </div>
-                                                    </td>
-                                                    <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">
-                                                        {unit.businessName || "-"}
-                                                    </td>
-                                                    <td className="px-5 py-4 align-top">
-                                                        <span className={statusPillClass(formatLabel(unit.selectedPlan))}>
-                                                            {formatLabel(unit.selectedPlan)}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-5 py-4 align-top text-center">
-                                                        <span className={statusPillClass(unitStatus(unit))}>
-                                                            {unitStatus(unit)}
-                                                        </span>
-                                                    </td>
-                                                    <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">
-                                                        {formatDateTime(unit.recoveryRequestedAt)}
-                                                    </td>
-                                                    <td className="px-5 py-4 align-top text-xs font-pmedium text-slate-600">
-                                                        {formatDateTime(unit.createdAt)}
-                                                    </td>
-                                                    <td className="px-5 py-4 align-top text-center whitespace-nowrap">
-                                                        <div className="flex items-center justify-center gap-1.5">
-                                                            {unit.canEnable ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        toggleStatus({ workspaceId: unit.id, isActive: true })
-                                                                    }
-                                                                    disabled={isTogglingStatus}
-                                                                    title="Enable unit"
-                                                                    data-tour="units-action-enable"
-                                                                    className="p-1.5 bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                                                >
-                                                                    <Power size={15} strokeWidth={2.5} />
-                                                                </button>
-                                                            ) : null}
-                                                            {unit.canDisable ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() =>
-                                                                        toggleStatus({ workspaceId: unit.id, isActive: false })
-                                                                    }
-                                                                    disabled={isTogglingStatus}
-                                                                    title="Disable unit"
-                                                                    data-tour="units-action-disable"
-                                                                    className="p-1.5 bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700 rounded-lg transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                                                >
-                                                                    <Power size={15} strokeWidth={2.5} />
-                                                                </button>
-                                                            ) : null}
-                                                            {unit.canDelete ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setConfirmDelete(unit)}
-                                                                    title="Delete unit"
-                                                                    data-tour="units-action-delete"
-                                                                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                                                >
-                                                                    <Trash2 size={15} strokeWidth={2.5} />
-                                                                </button>
-                                                            ) : null}
-                                                            {unit.canRecover ? (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => recoverUnitMutation(unit.id)}
-                                                                    disabled={isRecovering}
-                                                                    title="Recover unit"
-                                                                    data-tour="units-action-recover"
-                                                                    className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                                                >
-                                                                    <RotateCcw size={15} strokeWidth={2.5} />
-                                                                </button>
-                                                            ) : null}
-                                                            {!unit.canEnable &&
-                                                            !unit.canDisable &&
-                                                            !unit.canDelete &&
-                                                            !unit.canRecover ? (
-                                                                <span className="text-slate-300">-</span>
-                                                            ) : null}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                    <DataTable
+                      rows={units}
+                      rowKey={(unit) => unit.id}
+                      emptyText="No units found for this company."
+                      tableProps={{ "data-tour": "units-table" }}
+                      columns={[
+                        {
+                          key: "unit",
+                          header: "Unit",
+                          render: (unit) => (
+                            <div className="flex items-center gap-2">
+                                <span className="font-pmedium text-[13px] text-slate-900">
+                                    {unit.workspaceName || "-"}
+                                </span>
+                                {unit.isMain ? (
+                                    <span className={statusPillClass("Active")}>Main</span>
+                                ) : null}
+                            </div>
+                          ),
+                        },
+                        {
+                          key: "businessName",
+                          header: "Business Name",
+                          render: (unit) => unit.businessName || "-",
+                        },
+                        {
+                          key: "plan",
+                          header: "Plan",
+                          render: (unit) => (
+                            <span className={statusPillClass(formatLabel(unit.selectedPlan))}>
+                                {formatLabel(unit.selectedPlan)}
+                            </span>
+                          ),
+                        },
+                        {
+                          key: "status",
+                          header: "Status",
+                          align: "center",
+                          render: (unit) => (
+                            <span className={statusPillClass(unitStatus(unit))}>
+                                {unitStatus(unit)}
+                            </span>
+                          ),
+                        },
+                        {
+                          key: "recoveryRequested",
+                          header: "Recovery Requested",
+                          render: (unit) => formatDateTime(unit.recoveryRequestedAt),
+                        },
+                        {
+                          key: "created",
+                          header: "Created",
+                          render: (unit) => formatDateTime(unit.createdAt),
+                        },
+                      ]}
+                      actionsHeader="Actions"
+                      actions={(unit) => (
+                        <>
+                          {unit.canEnable ? (
+                              <button
+                                  type="button"
+                                  onClick={() =>
+                                      toggleStatus({ workspaceId: unit.id, isActive: true })
+                                  }
+                                  disabled={isTogglingStatus}
+                                  title="Enable unit"
+                                  data-tour="units-action-enable"
+                                  className="p-1.5 bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700 rounded-lg transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                              >
+                                  <Power size={15} strokeWidth={2.5} />
+                              </button>
+                          ) : null}
+                          {unit.canDisable ? (
+                              <button
+                                  type="button"
+                                  onClick={() =>
+                                      toggleStatus({ workspaceId: unit.id, isActive: false })
+                                  }
+                                  disabled={isTogglingStatus}
+                                  title="Disable unit"
+                                  data-tour="units-action-disable"
+                                  className="p-1.5 bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700 rounded-lg transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                              >
+                                  <Power size={15} strokeWidth={2.5} />
+                              </button>
+                          ) : null}
+                          {unit.canDelete ? (
+                              <button
+                                  type="button"
+                                  onClick={() => setConfirmDelete(unit)}
+                                  title="Delete unit"
+                                  data-tour="units-action-delete"
+                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-rose-100 hover:text-rose-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                              >
+                                  <Trash2 size={15} strokeWidth={2.5} />
+                              </button>
+                          ) : null}
+                          {unit.canRecover ? (
+                              <button
+                                  type="button"
+                                  onClick={() => recoverUnitMutation(unit.id)}
+                                  disabled={isRecovering}
+                                  title="Recover unit"
+                                  data-tour="units-action-recover"
+                                  className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                              >
+                                  <RotateCcw size={15} strokeWidth={2.5} />
+                              </button>
+                          ) : null}
+                          {!unit.canEnable &&
+                          !unit.canDisable &&
+                          !unit.canDelete &&
+                          !unit.canRecover ? (
+                              <span className="text-slate-300">-</span>
+                          ) : null}
+                        </>
+                      )}
+                    />
                 </div>
             </PageFrame>
 

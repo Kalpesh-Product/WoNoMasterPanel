@@ -14,6 +14,7 @@ import {
   getDestinationPriorityClasses,
   getDestinationPriorityMeta,
 } from "./wonoDestinationAnalyticsTheme";
+import DataTable from "../../../components/Tables/DataTable";
 
 const number = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const priorityColors = {
@@ -232,22 +233,23 @@ const WonoDestinationCategoryDashboard = () => {
                 </Panel>
               </section>
 
-              <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
-                <div className="border-b border-slate-100 px-5 py-4">
-                  <h2 className="text-sm font-pmedium text-slate-900">Lead Priority Results — {category}</h2>
-                  <p className="mt-1 text-xs font-pmedium text-slate-500">Sorted by opportunity score, highest first.</p>
-                </div>
-                <div className="border-b border-slate-100 bg-slate-50/50 px-4 py-4">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div data-tour="destination-category-search" className="relative min-w-0 flex-1">
-                      <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search business, contact or owner..."
-                        className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-[11px] font-pmedium text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
-                      />
-                    </div>
+              <div className="px-1">
+                <h2 className="text-sm font-pmedium text-slate-900">Lead Priority Results — {category}</h2>
+                <p className="mt-1 text-xs font-pmedium text-slate-500">Sorted by opportunity score, highest first.</p>
+              </div>
+              <DataTable
+                rows={visibleItems}
+                rowKey={(item) => item._id}
+                minWidth={2150}
+                searchValue={search}
+                onSearchChange={setSearch}
+                searchPlaceholder="Search business, contact or owner..."
+                searchWrapperProps={{ "data-tour": "destination-category-search" }}
+                emptyText="No matching listings. Try another status, business state, or search term."
+                emptyIcon={Search}
+                tableProps={{ "data-tour": "destination-category-table" }}
+                filters={
+                  <>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         data-tour="destination-category-priority-filter"
@@ -277,120 +279,182 @@ const WonoDestinationCategoryDashboard = () => {
                         {BUSINESS_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
                       </select>
                     </div>
-                  </div>
-                </div>
-                <div data-tour="destination-category-table" className="max-h-[560px] overflow-auto">
-                  <table className="w-full min-w-[2150px] text-left">
-                    <thead className="sticky top-0 z-30 border-b border-slate-100 bg-slate-50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                      <tr>
-                        <th className="whitespace-nowrap px-4 py-3">Sr No</th>
-                        <th className="whitespace-nowrap px-4 py-3">Rank</th>
-                        <th className="whitespace-nowrap px-4 py-3">Business Name</th>
-                        <th className="whitespace-nowrap px-4 py-3">Category</th>
-                        <th className="whitespace-nowrap px-4 py-3 text-right">Opportunity Score</th>
-                        <th className="whitespace-nowrap px-4 py-3">Priority</th>
-                        <th className="whitespace-nowrap px-4 py-3">Contact</th>
-                        <th className="whitespace-nowrap px-4 py-3">Email</th>
-                        <th className="w-[180px] px-4 py-3">Website</th>
-                        <th className="w-[180px] px-4 py-3">LinkedIn</th>
-                        <th className="whitespace-nowrap px-4 py-3">Status</th>
-                        <th className="whitespace-nowrap px-4 py-3">Business Status</th>
-                        <th className="whitespace-nowrap px-4 py-3">Next Action</th>
-                        <th className="whitespace-nowrap px-4 py-3">Plan</th>
-                        <th className="whitespace-nowrap px-4 py-3">Owner</th>
-                        <th className="px-4 py-3">Notes</th>
-                        <th className="sticky right-0 z-20 whitespace-nowrap border-l border-slate-200 bg-slate-50 px-4 py-3 text-right will-change-transform">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/80">
-                      {visibleItems.map((item, index) => {
-                        const rank = data.items.findIndex((row) => row._id === item._id) + 1;
-                        const itemStatus = fieldOverrides[item._id]?.status || item.status || "New";
-                        const itemBusinessStatus = fieldOverrides[item._id]?.businessStatus || item.businessStatus || "Active";
-                        const itemNextAction = fieldOverrides[item._id]?.nextAction || String(item.nextAction || "PENDING").trim();
-                        const itemPlan = fieldOverrides[item._id]?.plan || item.plan || "Select";
-                        const isSavingField = (field) => isUpdatingField && updatingField?.id === item._id && updatingField?.field === field;
-                        return (
-                        <tr key={item._id} className="group transition-colors hover:bg-blue-50/30">
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{index + 1}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-400">{String(rank).padStart(2, "0")}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-900">{item.businessName}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{item.category}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-right text-slate-900">{number.format(item.scoring?.finalScore)}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5"><span className={`inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium ${priorityStyle[item.scoring?.priority]}`}>{item.scoring?.priority}</span></td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{item.contact || "—"}</td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{item.email || "—"}</td>
-                          <td className="max-w-[180px] truncate px-4 py-3.5 font-pmedium" title={item.website}>
-                            {getDestinationExternalUrl(item.website) ? <a href={getDestinationExternalUrl(item.website)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{item.website}</a> : <span className="text-slate-600">{item.website || "—"}</span>}
-                          </td>
-                          <td className="max-w-[180px] truncate px-4 py-3.5 font-pmedium" title={item.linkedin}>
-                            {getDestinationExternalUrl(item.linkedin) ? <a href={getDestinationExternalUrl(item.linkedin)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{item.linkedin}</a> : <span className="text-slate-600">{item.linkedin || "—"}</span>}
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select
-                              value={itemStatus}
-                              disabled={isSavingField("status")}
-                              onChange={(event) => handleFieldChange(item, "status", event.target.value)}
-                              aria-label={`Update status for ${item.businessName}`}
-                              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${statusStyle[itemStatus] || "border-slate-200 bg-slate-50 text-slate-600"}`}
-                            >
-                              {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select
-                              value={itemBusinessStatus}
-                              disabled={isSavingField("businessStatus")}
-                              onChange={(event) => handleFieldChange(item, "businessStatus", event.target.value)}
-                              aria-label={`Update business status for ${item.businessName}`}
-                              className={`cursor-pointer rounded-full border border-transparent px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${businessStatusStyle[itemBusinessStatus] || "bg-slate-100 text-slate-600"}`}
-                            >
-                              {BUSINESS_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select
-                              value={itemNextAction}
-                              disabled={isSavingField("nextAction")}
-                              onChange={(event) => handleFieldChange(item, "nextAction", event.target.value)}
-                              aria-label={`Update next action for ${item.businessName}`}
-                              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${nextActionStyle[itemNextAction] || "border-slate-200 bg-slate-50 text-slate-600"}`}
-                            >
-                              {NEXT_ACTION_OPTIONS.map((action) => <option key={action} value={action}>{action}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5">
-                            <select
-                              value={itemPlan}
-                              disabled={isSavingField("plan")}
-                              onChange={(event) => handleFieldChange(item, "plan", event.target.value)}
-                              aria-label={`Update plan for ${item.businessName}`}
-                              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${planStyle[itemPlan] || "border-slate-200 bg-slate-50 text-slate-600"}`}
-                            >
-                              {PLAN_OPTIONS.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
-                            </select>
-                          </td>
-                          <td className="whitespace-nowrap px-4 py-3.5 font-pmedium text-slate-600">{item.owner || "—"}</td>
-                          <td className="px-4 py-3.5 font-pmedium text-slate-600">{item.notes || "—"}</td>
-                          <td className="sticky right-0 z-10 whitespace-nowrap border-l border-slate-200 bg-white px-4 py-3.5 text-right will-change-transform group-hover:bg-blue-50/30">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button type="button" data-tour="destination-category-action-view" onClick={() => setSelectedListing(item)} aria-label={`View ${item.businessName}`} title="View listing" className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-100 hover:text-[#2563EB]"><Eye size={14} /></button>
-                              <button type="button" data-tour="destination-category-action-edit" onClick={() => setEditingListing(item)} aria-label={`Edit ${item.businessName}`} title="Edit listing" className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-amber-100 hover:text-amber-700"><Pencil size={14} /></button>
-                            </div>
-                          </td>
-                        </tr>
-                      );})}
-                    </tbody>
-                  </table>
-                  {visibleItems.length === 0 ? (
-                    <div className="flex min-h-48 flex-col items-center justify-center px-6 py-12 text-center">
-                      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-[#2563EB]"><Search size={20} /></div>
-                      <p className="font-pmedium text-slate-700">No matching listings</p>
-                      <p className="mt-1 text-[11px] text-slate-400">Try another status, business state, or search term.</p>
+                  </>
+                }
+                columns={[
+                  {
+                    key: "srNo",
+                    header: "Sr No",
+                    render: (item, index) => index + 1,
+                  },
+                  {
+                    key: "rank",
+                    header: "Rank",
+                    render: (item) => {
+                      const rank = data.items.findIndex((row) => row._id === item._id) + 1;
+                      return (
+                        <div className="text-slate-400">
+                          {String(rank).padStart(2, "0")}
+                        </div>
+                      );
+                    },
+                  },
+                  {
+                    key: "businessName",
+                    header: "Business Name",
+                    render: (item) => (
+                      <div className="text-slate-900">
+                        {item.businessName}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "category",
+                    header: "Category",
+                    render: (item) => item.category,
+                  },
+                  {
+                    key: "opportunityScore",
+                    header: "Opportunity Score",
+                    align: "right",
+                    render: (item) => (
+                      <div className="text-slate-900">
+                        {number.format(item.scoring?.finalScore)}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "priority",
+                    header: "Priority",
+                    render: (item) => (
+                      <span className={`inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium ${priorityStyle[item.scoring?.priority]}`}>{item.scoring?.priority}</span>
+                    ),
+                  },
+                  {
+                    key: "contact",
+                    header: "Contact",
+                    render: (item) => item.contact || "—",
+                  },
+                  {
+                    key: "email",
+                    header: "Email",
+                    render: (item) => item.email || "—",
+                  },
+                  {
+                    key: "website",
+                    header: "Website",
+                    render: (item) => (
+                      <div className="block max-w-[180px] truncate" title={item.website}>
+                        {getDestinationExternalUrl(item.website) ? <a href={getDestinationExternalUrl(item.website)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{item.website}</a> : <span className="text-slate-600">{item.website || "—"}</span>}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "linkedin",
+                    header: "LinkedIn",
+                    render: (item) => (
+                      <div className="block max-w-[180px] truncate" title={item.linkedin}>
+                        {getDestinationExternalUrl(item.linkedin) ? <a href={getDestinationExternalUrl(item.linkedin)} target="_blank" rel="noopener noreferrer" className="text-[#2563EB] hover:underline">{item.linkedin}</a> : <span className="text-slate-600">{item.linkedin || "—"}</span>}
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (item) => {
+                      const itemStatus = fieldOverrides[item._id]?.status || item.status || "New";
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === item._id && updatingField?.field === field;
+                      return (
+                        <select
+                          value={itemStatus}
+                          disabled={isSavingField("status")}
+                          onChange={(event) => handleFieldChange(item, "status", event.target.value)}
+                          aria-label={`Update status for ${item.businessName}`}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${statusStyle[itemStatus] || "border-slate-200 bg-slate-50 text-slate-600"}`}
+                        >
+                          {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "businessStatus",
+                    header: "Business Status",
+                    render: (item) => {
+                      const itemBusinessStatus = fieldOverrides[item._id]?.businessStatus || item.businessStatus || "Active";
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === item._id && updatingField?.field === field;
+                      return (
+                        <select
+                          value={itemBusinessStatus}
+                          disabled={isSavingField("businessStatus")}
+                          onChange={(event) => handleFieldChange(item, "businessStatus", event.target.value)}
+                          aria-label={`Update business status for ${item.businessName}`}
+                          className={`cursor-pointer rounded-full border border-transparent px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${businessStatusStyle[itemBusinessStatus] || "bg-slate-100 text-slate-600"}`}
+                        >
+                          {BUSINESS_STATUS_OPTIONS.map((status) => <option key={status} value={status}>{status}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "nextAction",
+                    header: "Next Action",
+                    render: (item) => {
+                      const itemNextAction = fieldOverrides[item._id]?.nextAction || String(item.nextAction || "PENDING").trim();
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === item._id && updatingField?.field === field;
+                      return (
+                        <select
+                          value={itemNextAction}
+                          disabled={isSavingField("nextAction")}
+                          onChange={(event) => handleFieldChange(item, "nextAction", event.target.value)}
+                          aria-label={`Update next action for ${item.businessName}`}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium uppercase tracking-wider outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${nextActionStyle[itemNextAction] || "border-slate-200 bg-slate-50 text-slate-600"}`}
+                        >
+                          {NEXT_ACTION_OPTIONS.map((action) => <option key={action} value={action}>{action}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "plan",
+                    header: "Plan",
+                    render: (item) => {
+                      const itemPlan = fieldOverrides[item._id]?.plan || item.plan || "Select";
+                      const isSavingField = (field) => isUpdatingField && updatingField?.id === item._id && updatingField?.field === field;
+                      return (
+                        <select
+                          value={itemPlan}
+                          disabled={isSavingField("plan")}
+                          onChange={(event) => handleFieldChange(item, "plan", event.target.value)}
+                          aria-label={`Update plan for ${item.businessName}`}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-[10px] font-pmedium outline-none transition focus:ring-2 focus:ring-[#2563EB]/20 disabled:cursor-wait disabled:opacity-60 ${planStyle[itemPlan] || "border-slate-200 bg-slate-50 text-slate-600"}`}
+                        >
+                          {PLAN_OPTIONS.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                        </select>
+                      );
+                    },
+                  },
+                  {
+                    key: "owner",
+                    header: "Owner",
+                    render: (item) => item.owner || "—",
+                  },
+                  {
+                    key: "notes",
+                    header: "Notes",
+                    render: (item) => item.notes || "—",
+                  },
+                ]}
+                actionsHeader="Actions"
+                actions={(item) => (
+                  <div className="sticky right-0 z-10 border-l border-slate-200 bg-white will-change-transform group-hover:bg-blue-50/30">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button type="button" data-tour="destination-category-action-view" onClick={() => setSelectedListing(item)} aria-label={`View ${item.businessName}`} title="View listing" className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-100 hover:text-[#2563EB]"><Eye size={14} /></button>
+                      <button type="button" data-tour="destination-category-action-edit" onClick={() => setEditingListing(item)} aria-label={`Edit ${item.businessName}`} title="Edit listing" className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-amber-100 hover:text-amber-700"><Pencil size={14} /></button>
                     </div>
-                  ) : null}
-                </div>
-              </section>
+                  </div>
+                )}
+              />
             </>
           )}
         </div>

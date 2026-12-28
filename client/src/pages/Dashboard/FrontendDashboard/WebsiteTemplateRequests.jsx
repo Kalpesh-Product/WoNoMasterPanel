@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
-  Search,
   Settings2,
   X,
   XCircle,
@@ -15,6 +14,7 @@ import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { queryClient } from "../../../main";
 import { DEFAULT_TEMPLATE_ID, TEMPLATE_REGISTRY } from "./WebsiteBuilder/templates/templateRegistry";
+import DataTable, { DataTableButton } from "../../../components/Tables/DataTable";
 
 const PLAN_KEYS = ["basic", "professional", "custom"];
 const EXTRA_TEMPLATE_META = {
@@ -271,84 +271,79 @@ const WebsiteTemplateRequests = ({ embedded = false }) => {
           ))}
         </div> : null}
 
-        <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm backdrop-blur-md">
-          <div className="flex flex-col items-start justify-between gap-3 border-b border-slate-100/60 bg-slate-50/50 p-4 xl:flex-row xl:items-center">
-            <div data-tour="website-templates-status-filter" className="flex max-w-full items-center gap-1.5 overflow-x-auto">
-              {["all", "pending", "approved", "completed", "rejected"].map((status) => (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => setStatusFilter(status)}
-                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-[11px] font-pmedium capitalize transition-all ${statusFilter === status ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200" : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70"}`}
-                >
-                  {status}
-                </button>
+        <DataTable
+          rows={filteredRequests}
+          rowKey={(request) => request._id}
+          loading={requestsQuery.isLoading}
+          emptyText="No template-change requests found."
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search companies or requesters..."
+          searchWrapperProps={{ "data-tour": "website-templates-search" }}
+          filters={
+            <select
+              data-tour="website-templates-status-filter"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter by status"
+              className={`cursor-pointer rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium capitalize outline-none focus:ring-2 focus:ring-[#2563EB]/20 ${
+                statusFilter === "all"
+                  ? "border-slate-200/60 text-slate-600"
+                  : "border-[#2563EB]/40 text-[#2563EB]"
+              }`}
+            >
+              <option value="all">All status</option>
+              {["pending", "approved", "completed", "rejected"].map((status) => (
+                <option key={status} value={status}>{status}</option>
               ))}
-            </div>
-            <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center xl:w-auto">
-              <div data-tour="website-templates-search" className="relative w-full sm:min-w-72 xl:w-96">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                <input
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search companies or requesters..."
-                  className="w-full rounded-lg border border-slate-200/60 bg-white py-2.5 pl-9 pr-4 text-[12px] font-pmedium text-slate-900 outline-none transition-all focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
-                />
-              </div>
-              <button
-                type="button"
-                data-tour="website-templates-settings"
-                onClick={() => setSettingsOpen(true)}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-[11px] font-pmedium uppercase tracking-wider text-white shadow-sm shadow-blue-200 transition-colors hover:bg-blue-700"
-              >
-                <Settings2 size={15} /> Template settings
-              </button>
-            </div>
-          </div>
-
-          <div data-tour="website-templates-table" className="flex-1 overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                <tr>
-                  {["Company", "User Name", "Unit Name", "Source", "Plan", "Status", "Requested At", "Actions"].map((heading) => (
-                    <th key={heading} className={`px-5 py-3.5 text-[11px] font-pmedium uppercase tracking-widest text-slate-400 ${heading === "Actions" ? "text-center" : "text-left"}`}>{heading}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {requestsQuery.isLoading ? (
-                  Array.from({ length: 6 }).map((_, index) => (
-                    <tr key={index} className="border-b border-slate-100">
-                      <td colSpan={8} className="px-5 py-4"><div className="h-8 animate-pulse rounded-lg bg-slate-100" /></td>
-                    </tr>
-                  ))
-                ) : filteredRequests.length === 0 ? (
-                  <tr><td colSpan={8} className="py-20 text-center text-sm font-pmedium text-slate-400">No template-change requests found.</td></tr>
-                ) : filteredRequests.map((request) => (
-                  <tr key={request._id} className="border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50/50">
-                    <td className="px-5 py-4">
-                      <p className="text-xs font-pmedium text-slate-900">{request.companyName || "-"}</p>
-                      {/* <p className="mt-1 text-[10px] text-slate-400">{request.companyId || request.workspaceId || "-"}</p> */}
-                    </td>
-                    <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{request.requestedByName || request.requestedByEmail || "-"}</td>
-                    <td className="px-5 py-4 text-xs font-pmedium text-slate-600">{request.unitName || "-"}</td>
-                    <td className="px-5 py-4">
-                      <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-pmedium capitalize ${request.requestSource === "master" ? "bg-blue-50 text-blue-700" : "bg-violet-50 text-violet-700"}`}>
-                        {request.requestSource === "master" ? "Master" : "Host"}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-xs font-pmedium capitalize text-slate-600">{request.planAtRequest || "basic"}</td>
-                    <td className="px-5 py-4"><StatusPill status={request.status} /></td>
-                    <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">{formatDate(request.createdAt)}</td>
-                    <td className="px-5 py-4 text-center">
-                      <button type="button" data-tour="website-templates-row-view" title="View request" onClick={() => openRequest(request)} className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-colors hover:bg-blue-100 hover:text-blue-700"><Eye size={15} /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+            </select>
+          }
+          toolbarActions={
+            <DataTableButton
+              icon={Settings2}
+              onClick={() => setSettingsOpen(true)}
+              data-tour="website-templates-settings"
+              className="whitespace-nowrap"
+            >
+              Template settings
+            </DataTableButton>
+          }
+          tableProps={{ "data-tour": "website-templates-table" }}
+          columns={[
+            {
+              key: "companyName",
+              header: "Company",
+              render: (request) => <span className="text-slate-900">{request.companyName || "-"}</span>,
+            },
+            {
+              key: "userName",
+              header: "User Name",
+              render: (request) => request.requestedByName || request.requestedByEmail || "-",
+            },
+            { key: "unitName", header: "Unit Name", render: (request) => request.unitName || "-" },
+            {
+              key: "source",
+              header: "Source",
+              render: (request) => (
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-pmedium capitalize ${request.requestSource === "master" ? "bg-blue-50 text-blue-700" : "bg-violet-50 text-violet-700"}`}>
+                  {request.requestSource === "master" ? "Master" : "Host"}
+                </span>
+              ),
+            },
+            {
+              key: "plan",
+              header: "Plan",
+              cellClassName: "capitalize",
+              render: (request) => request.planAtRequest || "basic",
+            },
+            { key: "status", header: "Status", render: (request) => <StatusPill status={request.status} /> },
+            { key: "createdAt", header: "Requested At", render: (request) => formatDate(request.createdAt) },
+          ]}
+          actionsHeader="Actions"
+          actions={(request) => (
+            <button type="button" data-tour="website-templates-row-view" title="View request" onClick={() => openRequest(request)} className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-colors hover:bg-blue-100 hover:text-blue-700"><Eye size={15} /></button>
+          )}
+        />
       </div>
 
       {selectedRequest ? (

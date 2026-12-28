@@ -12,7 +12,6 @@ import {
   History,
   MapPin,
   Power,
-  Search,
   Sparkles,
   Star,
   Target,
@@ -24,6 +23,7 @@ import useAuth from "../../../hooks/useAuth";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { statusPillClass } from "../../../lib/status-pill";
 import { buildContributionTimeline, getContributorName, getFirstSubmissionDate, getLastEditedDate } from "../../../lib/contribution-timeline";
+import DataTable from "../../../components/Tables/DataTable";
 
 const CONTRIBUTION_TABS = [
   { slug: "blog-contributions", label: "Blog Contributions", type: "blog" },
@@ -203,13 +203,6 @@ const StatTile = ({ label, value, icon: Icon, tone }) => {
     </div>
   );
 };
-
-const EmptyTable = ({ label }) => (
-  <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
-    <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400"><Target size={28} /></div>
-    <p className="text-slate-400 font-semibold">No {label} found.</p>
-  </div>
-);
 
 const EventPreviewContent = ({ item, config }) => {
   const image = getContributionImage(item);
@@ -609,7 +602,6 @@ const Contributions = () => {
   };
 
   const rows = supportsModeration ? filteredContributions : [];
-  const colSpan = 7;
 
   return (
     <div className="p-2 lg:p-2.5 min-h-full text-[#0F172A] font-sans text-[12px]">
@@ -643,78 +635,114 @@ const Contributions = () => {
                 <StatTile label="Rejected" value={stats.rejected} icon={XCircle} tone="rose" />
               </div>
 
-              <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[420px]">
-                <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3 sm:gap-4 bg-slate-50/50">
-                  <div className="flex items-center gap-1.5 overflow-x-auto">
-                    <button type="button" onClick={() => setStageFilter("all")} className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${stageFilter === "all" ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200" : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"}`}>All</button>
+              <DataTable
+                rows={rows}
+                rowKey={(item) => item._id || item.id}
+                minWidth={920}
+                emptyText={`No ${activeConfig.emptyLabel} found.`}
+                emptyIcon={Target}
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder="Search by name, source..."
+                filters={
+                  <select
+                    value={stageFilter}
+                    onChange={(event) => setStageFilter(event.target.value)}
+                    aria-label="Filter by status"
+                    className={`rounded-lg border bg-white px-2.5 py-2 text-[11px] font-pmedium outline-none cursor-pointer focus:ring-2 focus:ring-[#2563EB]/20 ${
+                      stageFilter === "all"
+                        ? "border-slate-200/60 text-slate-600"
+                        : "border-[#2563EB]/40 text-[#2563EB]"
+                    }`}
+                  >
+                    <option value="all">All status</option>
                     {(activeTab.type === "blog" ? [...STATUSES, "deleted"] : STATUSES).map((status) => (
-                      <button key={status} type="button" onClick={() => setStageFilter(status)} className={`px-3 py-1.5 rounded-lg text-[11px] sm:text-[12px] font-pmedium whitespace-nowrap transition-all ${stageFilter === status ? "bg-[#2563EB] text-white shadow-sm shadow-blue-200" : "bg-slate-100/70 text-slate-500 hover:bg-slate-200/70 hover:text-slate-700"}`}>{formatLabel(status)}</button>
+                      <option key={status} value={status}>
+                        {formatLabel(status)}
+                      </option>
                     ))}
-                  </div>
-                  <div className="relative w-full xl:w-72">
-                    <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                    <input type="text" placeholder="Search by name, source..." value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200/60 rounded-lg text-[12px] font-pmedium text-[#0F172A] focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] outline-none transition-all placeholder:text-slate-400" />
-                  </div>
-                </div>
-
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left min-w-[920px]">
-                    <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                      <tr>
-                        <th className="px-5 py-4">{activeConfig.contributorColumn}</th>
-                        <th className="px-5 py-4">Title</th>
-                        <th className="px-5 py-4">Description</th>
-                        <th className="px-5 py-4">Source</th>
-                        <th className="px-5 py-4">Status</th>
-                        <th className="px-5 py-4">Category</th>
-                        <th className="px-5 py-4 text-center">Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100/60">
-                      {rows.length === 0 ? (
-                        <tr><td colSpan={colSpan}><EmptyTable label={activeConfig.emptyLabel} /></td></tr>
-                      ) : rows.map((item, index) => {
-                        const itemId = item._id || item.id;
-                        const contributor = getContributorName(item);
-                        const status = String(item.status || "pending").toLowerCase();
-                        const isActive = isContributionActive(item);
-                        const canToggleActive = status !== "deleted" && !item.deletedAt && typeof activeConfig.activeEndpoint === "function";
-                        return (
-                          <tr key={itemId} className="hover:bg-slate-50/50 transition-colors group">
-                            <td className="px-5 py-4"><div className="flex items-center gap-2.5"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(contributor)}</div><p className="text-[12px] font-pmedium text-slate-900">{contributor}</p></div></td>
-                            <td className="px-5 py-4 max-w-[170px]"><p className="text-[11px] font-pmedium uppercase text-slate-900 truncate">{truncate(getContributionTitle(item, activeConfig), 28)}</p></td>
-                            <td className="px-5 py-4 max-w-[240px]"><p className="text-[12px] font-pmedium text-slate-600 truncate">{truncate(getContributionDescription(item, activeConfig), 48)}</p></td>
-                            <td className="px-5 py-4"><span className="text-[12px] font-pmedium text-slate-700">{getContributionSource(item, activeConfig)}</span></td>
-                            <td className="px-5 py-4"><span className={statusPillClass(status)}>{status}</span></td>
-                            <td className="px-5 py-4"><span className="inline-flex whitespace-nowrap rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[10px] font-pmedium text-blue-700">{activeConfig.category}</span></td>
-                            <td className="px-5 py-4">
-                              <div className="flex items-center justify-center gap-1.5">
-                                <button type="button" onClick={() => setSelectedItemId(itemId)} data-tour={index === 0 ? "contributions-action-view" : undefined} title={`View ${activeConfig.singular.toLowerCase()}`} className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"><Eye size={15} strokeWidth={2.5} /></button>
-                                <button type="button" onClick={() => setTimelineItemId(itemId)} title={`View ${activeConfig.singular.toLowerCase()} timeline`} className="p-1.5 bg-slate-100 text-slate-600 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"><History size={15} strokeWidth={2.5} /></button>
-                                {canToggleActive ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => updateActiveMutation.mutate({ itemId, isActive: !isActive })}
-                                    disabled={updateActiveMutation.isPending}
-                                    title={isActive ? "Mark as Inactive" : "Mark as Active"}
-                                    className={`p-1.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-60 ${
-                                      isActive
-                                        ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
-                                        : "bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700"
-                                    }`}
-                                  >
-                                    <Power size={15} strokeWidth={2.5} />
-                                  </button>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+                  </select>
+                }
+                columns={[
+                  {
+                    key: "col0",
+                    header: activeConfig.contributorColumn,
+                    render: (item) => {
+                      const contributor = getContributorName(item);
+                      return (
+                        <div className="flex items-center gap-2.5"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">{getInitials(contributor)}</div><p className="text-[12px] font-pmedium text-slate-900">{contributor}</p></div>
+                      );
+                    },
+                  },
+                  {
+                    key: "title",
+                    header: "Title",
+                    render: (item) => (
+                      <div className="max-w-[170px]">
+                        <p className="text-[11px] font-pmedium uppercase text-slate-900 truncate">{truncate(getContributionTitle(item, activeConfig), 28)}</p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "description",
+                    header: "Description",
+                    render: (item) => (
+                      <div className="max-w-[240px]">
+                        <p className="text-[12px] font-pmedium text-slate-600 truncate">{truncate(getContributionDescription(item, activeConfig), 48)}</p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "source",
+                    header: "Source",
+                    render: (item) => (
+                      <span className="text-[12px] font-pmedium text-slate-700">{getContributionSource(item, activeConfig)}</span>
+                    ),
+                  },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (item) => {
+                      const status = String(item.status || "pending").toLowerCase();
+                      return <span className={statusPillClass(status)}>{status}</span>;
+                    },
+                  },
+                  {
+                    key: "category",
+                    header: "Category",
+                    render: () => (
+                      <span className="inline-flex whitespace-nowrap rounded-full border border-blue-100 bg-blue-50 px-2.5 py-1 text-[10px] font-pmedium text-blue-700">{activeConfig.category}</span>
+                    ),
+                  },
+                ]}
+                actions={(item, index) => {
+                  const itemId = item._id || item.id;
+                  const status = String(item.status || "pending").toLowerCase();
+                  const isActive = isContributionActive(item);
+                  const canToggleActive = status !== "deleted" && !item.deletedAt && typeof activeConfig.activeEndpoint === "function";
+                  return (
+                    <>
+                      <button type="button" onClick={() => setSelectedItemId(itemId)} data-tour={index === 0 ? "contributions-action-view" : undefined} title={`View ${activeConfig.singular.toLowerCase()}`} className="p-1.5 bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"><Eye size={15} strokeWidth={2.5} /></button>
+                      <button type="button" onClick={() => setTimelineItemId(itemId)} title={`View ${activeConfig.singular.toLowerCase()} timeline`} className="p-1.5 bg-slate-100 text-slate-600 hover:bg-indigo-100 hover:text-indigo-700 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"><History size={15} strokeWidth={2.5} /></button>
+                      {canToggleActive ? (
+                        <button
+                          type="button"
+                          onClick={() => updateActiveMutation.mutate({ itemId, isActive: !isActive })}
+                          disabled={updateActiveMutation.isPending}
+                          title={isActive ? "Mark as Inactive" : "Mark as Active"}
+                          className={`p-1.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-60 ${
+                            isActive
+                              ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
+                              : "bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700"
+                          }`}
+                        >
+                          <Power size={15} strokeWidth={2.5} />
+                        </button>
+                      ) : null}
+                    </>
+                  );
+                }}
+              />
             </>
           )}
         </div>

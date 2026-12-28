@@ -9,7 +9,6 @@ import {
   Mail,
   Phone,
   Power,
-  Search,
   Target,
   UserRoundCheck,
   Users,
@@ -18,6 +17,7 @@ import {
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { ValueAddsLeadsTableSkeleton } from "../../../components/ui/Skeleton";
+import DataTable from "../../../components/Tables/DataTable";
 
 const CONTRIBUTOR_TABS = [
   {
@@ -109,6 +109,22 @@ const matchesContributorTab = (row, tab) => {
   if (!contributionTypes.length) return row?.[tab.roleFlag] === true;
   const typeText = normalize(contributionTypes.join(" "));
   return tab.matchers.some((matcher) => typeText.includes(matcher));
+};
+
+const LinkedInLink = ({ url, className = "" }) => {
+  const value = String(url || "").trim();
+  // Leads type this by hand, so only link real addresses ("NA", "none" stay text).
+  if (!/^(https?:\/\/)?[^\s/:@]+\.[^\s/:@]+(\/\S*)?$/i.test(value)) return value || "--";
+  return (
+    <a
+      href={/^https?:\/\//i.test(value) ? value : `https://${value}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`text-blue-600 underline hover:text-blue-800 ${className}`}
+    >
+      {value}
+    </a>
+  );
 };
 
 const StatTile = ({ label, value, icon: Icon, tone }) => {
@@ -222,7 +238,7 @@ const ContributorDetailsModal = ({ lead, activeTab, onClose }) => {
               {[
                 ["Contribution Type", contributionType],
                 ["Current Country", lead.currentCountry || lead.country || "--"],
-                ["LinkedIn Profile", lead.linkedinProfile || "--"],
+                ["LinkedIn Profile", <LinkedInLink key="linkedin" url={lead.linkedinProfile} className="break-all" />],
                 ["Message", lead.message || "--"],
                 ["Submitted At", formatDateLabel(lead.createdAt)],
               ].map(([label, value]) => (
@@ -243,7 +259,7 @@ const ContributorDetailsModal = ({ lead, activeTab, onClose }) => {
           <button
             type="button"
             onClick={onClose}
-            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 text-[12px] font-pmedium text-slate-600 shadow-sm transition-colors hover:bg-slate-100"
+            className="w-full rounded-xl bg-blue-600 py-2.5 text-[12px] font-pmedium text-white transition hover:bg-blue-700"
           >
             Close
           </button>
@@ -403,123 +419,103 @@ const ContributorLeads = () => {
                 />
               </div>
 
-              <div className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm backdrop-blur-md">
-                <div className="flex flex-col gap-3 border-b border-slate-100/60 bg-slate-50/50 p-3 sm:p-4 lg:p-5">
-                  <div className="relative min-w-[180px] flex-1">
-                    <Search
-                      className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                      size={15}
-                    />
-                    <input
-                      type="text"
-                      placeholder={`Search ${activeTab.singular.toLowerCase()}...`}
-                      value={searchQuery}
-                      onChange={(event) => setSearchQuery(event.target.value)}
-                      className="w-full rounded-lg border border-slate-200/60 bg-white py-2.5 pl-9 pr-4 text-[12px] font-pmedium text-[#0F172A] outline-none transition-all placeholder:text-slate-400 focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/20"
-                    />
-                  </div>
-                </div>
-
-                {filteredLeads.length === 0 ? (
-                  <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                    <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-slate-50 text-slate-400">
-                      <UserRoundCheck size={28} />
-                    </div>
-                    <p className="font-pmedium font-semibold text-slate-400">
-                      No matching contributor leads found.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex-1 overflow-x-auto">
-                    <table className="w-full min-w-[860px] text-left">
-                      <thead className="border-b border-slate-100/60 bg-slate-50/50 text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                        <tr>
-                          <th className="px-5 py-4">Name</th>
-                          <th className="px-5 py-4">Contact</th>
-                          <th className="px-5 py-4">LinkedIn Profile</th>
-                          <th className="px-5 py-4">Nationality</th>
-                          <th className="px-5 py-4">Date</th>
-                          <th className="px-5 py-4 text-center">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100/60">
-                        {filteredLeads.map((lead, index) => {
-                          const leadId = lead._id || lead.id;
-                          const isActive = lead[activeTab.roleFlag] === true;
-                          return (
-                            <tr
-                              key={leadId || index}
-                              className="transition-colors hover:bg-slate-50/50"
-                            >
-                              <td className="px-5 py-4">
-                                <div className="flex items-center gap-2.5">
-                                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
-                                    {getInitials(getName(lead))}
-                                  </div>
-                                  <span className="max-w-[170px] truncate text-[12px] font-pmedium text-slate-900">
-                                    {getName(lead)}
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="px-5 py-4">
-                                <div className="space-y-0.5 text-[11px] font-pmedium text-slate-600">
-                                  <p className="flex items-center gap-1">
-                                    <Phone size={10} className="text-slate-400" />
-                                    {getPhone(lead)}
-                                  </p>
-                                  <p className="flex items-center gap-1">
-                                    <Mail size={10} className="text-slate-400" />
-                                    {getEmail(lead)}
-                                  </p>
-                                </div>
-                              </td>
-                              <td
-                                className="max-w-[180px] truncate px-5 py-4 text-[12px] font-pmedium text-slate-700"
-                                title={lead.linkedinProfile || ""}
-                              >
-                                {lead.linkedinProfile || "--"}
-                              </td>
-                              <td className="px-5 py-4 text-[12px] font-pmedium text-slate-700">
-                                {lead.currentCountry || lead.country || "--"}
-                              </td>
-                              <td className="px-5 py-4 text-[11px] font-pmedium text-slate-500">
-                                {formatDateLabel(lead.createdAt)}
-                              </td>
-                              <td className="px-5 py-4 text-center">
-                                <div className="flex items-center justify-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedLeadId(leadId)}
-                                  title="View details"
-                                  className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-all hover:bg-blue-100 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
-                                >
-                                  <Eye size={15} strokeWidth={2.5} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => updateStatus.mutate({ leadId, role: activeTab.roleFlag, isActive: !isActive })}
-                                  disabled={updateStatus.isPending}
-                                  title={isActive ? "Mark as Inactive" : "Mark as Active"}
-                                  aria-label={`${isActive ? "Mark as Inactive" : "Mark as Active"}: ${getName(lead)} (${activeTab.singular})`}
-                                  aria-pressed={isActive}
-                                  className={`p-1.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-60 ${
-                                    isActive
-                                      ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
-                                      : "bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700"
-                                  }`}
-                                >
-                                  <Power size={15} strokeWidth={2.5} />
-                                </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
+              <DataTable
+                rows={filteredLeads}
+                rowKey={(lead, index) => lead._id || lead.id || index}
+                minWidth={860}
+                emptyText="No matching contributor leads found."
+                emptyIcon={UserRoundCheck}
+                searchValue={searchQuery}
+                onSearchChange={setSearchQuery}
+                searchPlaceholder={`Search ${activeTab.singular.toLowerCase()}...`}
+                columns={[
+                  {
+                    key: "name",
+                    header: "Name",
+                    render: (lead) => (
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-[10px] font-pmedium text-white shadow-sm">
+                          {getInitials(getName(lead))}
+                        </div>
+                        <span className="max-w-[170px] truncate text-[12px] font-pmedium text-slate-900">
+                          {getName(lead)}
+                        </span>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "contact",
+                    header: "Contact",
+                    render: (lead) => (
+                      <div className="space-y-0.5 text-[11px] font-pmedium text-slate-600">
+                        <p className="flex items-center gap-1">
+                          <Phone size={10} className="text-slate-400" />
+                          {getPhone(lead)}
+                        </p>
+                        <p className="flex items-center gap-1">
+                          <Mail size={10} className="text-slate-400" />
+                          {getEmail(lead)}
+                        </p>
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "linkedinProfile",
+                    header: "LinkedIn Profile",
+                    render: (lead) => (
+                      <div className="block max-w-[180px] truncate" title={lead.linkedinProfile || ""}>
+                        <LinkedInLink url={lead.linkedinProfile} />
+                      </div>
+                    ),
+                  },
+                  {
+                    key: "nationality",
+                    header: "Nationality",
+                    render: (lead) => lead.currentCountry || lead.country || "--",
+                  },
+                  {
+                    key: "date",
+                    header: "Date",
+                    render: (lead) => (
+                      <div className="text-[11px] text-slate-500">
+                        {formatDateLabel(lead.createdAt)}
+                      </div>
+                    ),
+                  },
+                ]}
+                actionsHeader="Actions"
+                actions={(lead) => {
+                  const leadId = lead._id || lead.id;
+                  const isActive = lead[activeTab.roleFlag] === true;
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedLeadId(leadId)}
+                        title="View details"
+                        className="rounded-lg bg-slate-100 p-1.5 text-slate-600 transition-all hover:bg-blue-100 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                      >
+                        <Eye size={15} strokeWidth={2.5} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateStatus.mutate({ leadId, role: activeTab.roleFlag, isActive: !isActive })}
+                        disabled={updateStatus.isPending}
+                        title={isActive ? "Mark as Inactive" : "Mark as Active"}
+                        aria-label={`${isActive ? "Mark as Inactive" : "Mark as Active"}: ${getName(lead)} (${activeTab.singular})`}
+                        aria-pressed={isActive}
+                        className={`p-1.5 rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-60 ${
+                          isActive
+                            ? "bg-emerald-100 text-emerald-700 hover:bg-rose-100 hover:text-rose-700"
+                            : "bg-rose-100 text-rose-700 hover:bg-emerald-100 hover:text-emerald-700"
+                        }`}
+                      >
+                        <Power size={15} strokeWidth={2.5} />
+                      </button>
+                    </>
+                  );
+                }}
+              />
             </>
           )}
         </div>

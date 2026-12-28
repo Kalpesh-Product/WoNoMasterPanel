@@ -1127,11 +1127,11 @@ const getWebsiteLeads = async (req, res, next) => {
         ? "nomads"
         : "website";
 
-    if (!companyId || !workspaceId) {
-      return res.status(400).json({
-        message: "A linked company and HostPanel workspace are required",
-      });
+    if (!companyId) {
+      return res.status(400).json({ message: "A company is required" });
     }
+    // Leads only appear here once escalated to a workspace, so no workspace means no leads.
+    if (!workspaceId) return res.status(200).json([]);
 
     const leads = await axios.get(`${NOMADS_BASE}/company/leads`, {
       params: { companyId, workspaceId, isEscalated: true },

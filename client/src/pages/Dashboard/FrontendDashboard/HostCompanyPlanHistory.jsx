@@ -5,6 +5,7 @@ import { FileText } from "lucide-react";
 import PageFrame from "../../../components/Pages/PageFrame";
 import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import { statusPillClass } from "../../../lib/status-pill";
+import DataTable from "../../../components/Tables/DataTable";
 
 const PLAN_LABELS = { basic: "Basic Plan", professional: "Professional Plan", custom: "Custom Plan" };
 
@@ -109,77 +110,87 @@ const HostCompanyPlanHistory = () => {
                     </div>
 
                     {/* Table */}
-                    <div className="bg-white/80 backdrop-blur-md rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col min-h-[400px]">
-                        <div className="p-3 sm:p-4 lg:p-5 border-b border-slate-100/60 bg-slate-50/50">
-                            <p className="text-[11px] font-pmedium text-slate-500">
-                                {history.length} payment {history.length === 1 ? "record" : "records"}
-                            </p>
-                        </div>
-                        <div className="overflow-x-auto flex-1">
-                            <table className="w-full text-left border-collapse">
-                                <thead className="bg-slate-50/50 text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100/60">
-                                    <tr>
-                                        <th className="px-5 py-3.5">Plan</th>
-                                        <th className="px-5 py-3.5">Type</th>
-                                        <th className="px-5 py-3.5">Amount</th>
-                                        <th className="px-5 py-3.5">Status</th>
-                                        <th className="px-5 py-3.5">Covers</th>
-                                        <th className="px-5 py-3.5">Paid / Requested</th>
-                                        <th className="px-5 py-3.5 text-center">Invoice</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {isLoading ? (
-                                        <tr>
-                                            <td colSpan={7} className="text-center py-16 text-slate-400 font-pmedium">Loading…</td>
-                                        </tr>
-                                    ) : history.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={7} className="text-center py-16 text-slate-400 font-pmedium">No plan payments yet.</td>
-                                        </tr>
-                                    ) : (
-                                        history.map((entry) => (
-                                            <tr key={entry._id} className="hover:bg-slate-50/50 transition-colors border-b border-slate-50">
-                                                <td className="px-5 py-3.5 text-[12px] font-pmedium text-slate-800">
-                                                    {PLAN_LABELS[entry.plan] || formatLabel(entry.plan)}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-[12px] text-slate-600">{formatLabel(entry.changeType)}</td>
-                                                <td className="px-5 py-3.5 text-[12px] text-slate-600">${entry.amount}</td>
-                                                <td className="px-5 py-3.5">
-                                                    <span className={statusPillClass(entry.status === "paid" ? "Paid" : "Pending")}>
-                                                        {entry.status === "paid" ? "Paid" : "Pending"}
-                                                    </span>
-                                                </td>
-                                                <td className="px-5 py-3.5 text-[12px] text-slate-500">
-                                                    {entry.periodStart && entry.periodEnd
-                                                        ? `${formatDate(entry.periodStart)} – ${formatDate(entry.periodEnd)}`
-                                                        : "-"}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-[12px] text-slate-500">
-                                                    {entry.status === "paid" ? formatDate(entry.paidAt) : formatDate(entry.createdAt)}
-                                                </td>
-                                                <td className="px-5 py-3.5 text-center">
-                                                    {entry.hostedInvoiceUrl ? (
-                                                        <a
-                                                            href={entry.hostedInvoiceUrl}
-                                                            target="_blank"
-                                                            rel="noreferrer"
-                                                            className="inline-flex items-center gap-1 text-[11px] font-pmedium text-blue-600 hover:underline"
-                                                        >
-                                                            <FileText size={12} />
-                                                            View
-                                                        </a>
-                                                    ) : (
-                                                        <span className="text-slate-300">-</span>
-                                                    )}
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
+                    <DataTable
+                      rows={history}
+                      rowKey={(entry) => entry._id}
+                      loading={isLoading}
+                      loadingText="Loading…"
+                      emptyText="No plan payments yet."
+                      filters={
+                        <p className="text-[11px] font-pmedium text-slate-500">
+                            {history.length} payment {history.length === 1 ? "record" : "records"}
+                        </p>
+                      }
+                      columns={[
+                        {
+                          key: "plan",
+                          header: "Plan",
+                          render: (entry) => (
+                            <div className="text-slate-800">
+                              {PLAN_LABELS[entry.plan] || formatLabel(entry.plan)}
+                            </div>
+                          ),
+                        },
+                        {
+                          key: "type",
+                          header: "Type",
+                          render: (entry) => formatLabel(entry.changeType),
+                        },
+                        {
+                          key: "amount",
+                          header: "Amount",
+                          render: (entry) => (
+                            <>
+                              $
+                              {entry.amount}
+                            </>
+                          ),
+                        },
+                        {
+                          key: "status",
+                          header: "Status",
+                          render: (entry) => (
+                            <span className={statusPillClass(entry.status === "paid" ? "Paid" : "Pending")}>
+                                {entry.status === "paid" ? "Paid" : "Pending"}
+                            </span>
+                          ),
+                        },
+                        {
+                          key: "covers",
+                          header: "Covers",
+                          render: (entry) => (
+                            <div className="text-slate-500">
+                              {entry.periodStart && entry.periodEnd
+                                  ? `${formatDate(entry.periodStart)} – ${formatDate(entry.periodEnd)}`
+                                  : "-"}
+                            </div>
+                          ),
+                        },
+                        {
+                          key: "paidRequested",
+                          header: "Paid / Requested",
+                          render: (entry) => (
+                            <div className="text-slate-500">
+                              {entry.status === "paid" ? formatDate(entry.paidAt) : formatDate(entry.createdAt)}
+                            </div>
+                          ),
+                        },
+                      ]}
+                      actionsHeader="Invoice"
+                      actions={(entry) => entry.hostedInvoiceUrl ? (
+                          <a
+                              href={entry.hostedInvoiceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-pmedium text-blue-600 hover:underline"
+                          >
+                              <FileText size={12} />
+                              View
+                          </a>
+                      ) : (
+                          <span className="text-slate-300">-</span>
+                      )}
+                    />
                 </div>
             </PageFrame>
         </div>

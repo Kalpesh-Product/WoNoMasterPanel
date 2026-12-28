@@ -21,6 +21,7 @@ import {
   getDestinationPriorityClasses,
   getDestinationPriorityMeta,
 } from "./wonoDestinationAnalyticsTheme";
+import DataTable from "../../../components/Tables/DataTable";
 
 const number = new Intl.NumberFormat("en-IN", {
   minimumFractionDigits: 2,
@@ -419,51 +420,84 @@ const WonoDestinationAnalyticsDashboard = () => {
                   </div>
                 </Panel>
 
-                <Panel tour="destination-dashboard-priority-table" title={`${activePriority} Ranked Destinations`} description={`${priorityMeta[activePriority].reason} Showing all ${activePriorityData?.count || 0} destinations in rank order.`}>
-                  <div className="max-h-[540px] overflow-auto">
-                    <table className="w-full min-w-[840px] table-fixed text-left">
-                      <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-widest text-slate-400">
-                        <tr>
-                          <th className="w-[9%] px-5 py-3">Rank</th>
-                          <th className="w-[26%] px-5 py-3">Destination</th>
-                          <th className="w-[21%] px-5 py-3">Country</th>
-                          <th className="w-[19%] px-5 py-3">Continent</th>
-                          <th className="w-[15%] px-5 py-3 text-right">WoNo score</th>
-                          <th className="w-[10%] px-5 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {(activePriorityData?.rows || []).map((item) => (
-                          <tr key={item.rank} className="transition hover:bg-slate-50">
-                            <td className="px-5 py-3.5 text-slate-500">#{item.rank}</td>
-                            <td className="truncate px-5 py-3.5" title={item.destination}>
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(item.destination)}`)}
-                                className="truncate font-pmedium text-[#2563EB] hover:underline"
-                              >
-                                {item.destination}
-                              </button>
-                            </td>
-                            <td className="truncate px-5 py-3.5 text-slate-600" title={item.country}>{item.country}</td>
-                            <td className="truncate px-5 py-3.5 text-slate-600" title={item.continent}>{item.continent}</td>
-                            <td className="px-5 py-3.5 text-right text-slate-900">{number.format(item.score)}</td>
-                            <td className="px-5 py-3.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedDestination(item)}
-                                aria-label={`View ${item.destination} score details`}
-                                className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"
-                              >
-                                <Eye size={14} />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                <div data-tour="destination-dashboard-priority-table" className="flex flex-col gap-3">
+                  <div className="px-1">
+                    <h2 className="text-sm font-pmedium text-slate-900">{`${activePriority} Ranked Destinations`}</h2>
+                    <p className="mt-1 text-xs font-pmedium text-slate-500">{`${priorityMeta[activePriority].reason} Showing all ${activePriorityData?.count || 0} destinations in rank order.`}</p>
                   </div>
-                </Panel>
+                  <DataTable
+                    maxHeight={540}
+                    rows={activePriorityData?.rows || []}
+                    rowKey={(item) => item.rank}
+                    minWidth={840}
+                    columns={[
+                      {
+                        key: "rank",
+                        header: "Rank",
+                        render: (item) => (
+                          <div className="text-slate-500">
+                            #
+                            {item.rank}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "destination",
+                        header: "Destination",
+                        render: (item) => (
+                          <div className="block truncate" title={item.destination}>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(item.destination)}`)}
+                              className="truncate font-pmedium text-[#2563EB] hover:underline"
+                            >
+                              {item.destination}
+                            </button>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "country",
+                        header: "Country",
+                        render: (item) => (
+                          <div className="block truncate" title={item.country}>
+                            {item.country}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "continent",
+                        header: "Continent",
+                        render: (item) => (
+                          <div className="block truncate" title={item.continent}>
+                            {item.continent}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "wonoScore",
+                        header: "WoNo score",
+                        align: "right",
+                        render: (item) => (
+                          <div className="text-slate-900">
+                            {number.format(item.score)}
+                          </div>
+                        ),
+                      },
+                    ]}
+                    actionsHeader="Actions"
+                    actions={(item) => (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDestination(item)}
+                        aria-label={`View ${item.destination} score details`}
+                        className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"
+                      >
+                        <Eye size={14} />
+                      </button>
+                    )}
+                  />
+                </div>
               </div>
             </section>
 
@@ -514,53 +548,84 @@ const WonoDestinationAnalyticsDashboard = () => {
                   </div>
                 </Panel>
 
-                <Panel tour="destination-dashboard-continent-table" title={`${selectedContinent} Ranked Destinations`} description={`Showing all ${continentRows.length} destinations in rank order.`}>
-                  <div className="max-h-[540px] overflow-auto">
-                    <table className="w-full min-w-[840px] table-fixed text-left">
-                      <thead className="sticky top-0 z-10 bg-slate-50 text-[10px] uppercase tracking-widest text-slate-400">
-                        <tr>
-                          <th className="w-[9%] px-5 py-3">Rank</th>
-                          <th className="w-[26%] px-5 py-3">Destination</th>
-                          <th className="w-[21%] px-5 py-3">Country</th>
-                          <th className="w-[19%] px-5 py-3">Priority</th>
-                          <th className="w-[15%] px-5 py-3 text-right">WoNo score</th>
-                          <th className="w-[10%] px-5 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {continentRows.map((item) => (
-                          <tr key={item.rank} className="transition hover:bg-slate-50">
-                            <td className="px-5 py-3.5 font-pmedium text-slate-500">#{item.rank}</td>
-                            <td className="truncate px-5 py-3.5" title={item.destination}>
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(item.destination)}`)}
-                                className="truncate font-pmedium text-[#2563EB] hover:underline"
-                              >
-                                {item.destination}
-                              </button>
-                            </td>
-                            <td className="truncate px-5 py-3.5 font-pmedium text-slate-600" title={item.country}>{item.country}</td>
-                            <td className="truncate px-5 py-3.5">
-                              {item.priority ? <span className={`inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium ${getDestinationPriorityClasses(item.priority)}`}>{item.priority} · {item.priorityLabel}</span> : <span className="text-[10px] text-slate-400">—</span>}
-                            </td>
-                            <td className="px-5 py-3.5 text-right font-pmedium text-slate-900">{number.format(item.score)}</td>
-                            <td className="px-5 py-3.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedDestination(item)}
-                                aria-label={`View ${item.destination} score details`}
-                                className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"
-                              >
-                                <Eye size={14} />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                <div data-tour="destination-dashboard-continent-table" className="flex flex-col gap-3">
+                  <div className="px-1">
+                    <h2 className="text-sm font-pmedium text-slate-900">{`${selectedContinent} Ranked Destinations`}</h2>
+                    <p className="mt-1 text-xs font-pmedium text-slate-500">{`Showing all ${continentRows.length} destinations in rank order.`}</p>
                   </div>
-                </Panel>
+                  <DataTable
+                    maxHeight={540}
+                    rows={continentRows}
+                    rowKey={(item) => item.rank}
+                    minWidth={840}
+                    columns={[
+                      {
+                        key: "rank",
+                        header: "Rank",
+                        render: (item) => (
+                          <div className="text-slate-500">
+                            #
+                            {item.rank}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "destination",
+                        header: "Destination",
+                        render: (item) => (
+                          <div className="block truncate" title={item.destination}>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/dashboard/destination-data-analytics/ranking/destination/${encodeURIComponent(item.destination)}`)}
+                              className="truncate font-pmedium text-[#2563EB] hover:underline"
+                            >
+                              {item.destination}
+                            </button>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "country",
+                        header: "Country",
+                        render: (item) => (
+                          <div className="block truncate" title={item.country}>
+                            {item.country}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "priority",
+                        header: "Priority",
+                        render: (item) => (
+                          <div className="block truncate">
+                            {item.priority ? <span className={`inline-flex rounded-lg border px-2 py-1 text-[10px] font-pmedium ${getDestinationPriorityClasses(item.priority)}`}>{item.priority} · {item.priorityLabel}</span> : <span className="text-[10px] text-slate-400">—</span>}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "wonoScore",
+                        header: "WoNo score",
+                        align: "right",
+                        render: (item) => (
+                          <div className="text-slate-900">
+                            {number.format(item.score)}
+                          </div>
+                        ),
+                      },
+                    ]}
+                    actionsHeader="Actions"
+                    actions={(item) => (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDestination(item)}
+                        aria-label={`View ${item.destination} score details`}
+                        className="inline-flex rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-50 hover:text-[#2563EB]"
+                      >
+                        <Eye size={14} />
+                      </button>
+                    )}
+                  />
+                </div>
               </div>
             </section>
 

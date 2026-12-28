@@ -25,6 +25,7 @@ import useAxiosPrivate from "../../../hooks/useAxiosPrivate";
 import ThreeDotMenu from "../../../components/ThreeDotMenu";
 import { STATUS_PILL_BASE, statusPillClass } from "../../../lib/status-pill";
 import PageFrame from "../../../components/Pages/PageFrame";
+import DataTable from "../../../components/Tables/DataTable";
 
 // This screen no longer keeps its own hand-built module tree. The rendered
 // tree (`activeModuleSections`, below) comes straight from each workspace's
@@ -2122,184 +2123,161 @@ const ModuleAccess = () => {
             </div>
           </div>
 
-          <div
-            data-tour="module-access-employee-table"
-            className="flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-slate-100 bg-white/80 shadow-sm"
-          >
-            <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/50 p-4 xl:flex-row xl:items-center xl:justify-between">
-              {/* <p className="text-[10px] font-pmedium uppercase tracking-widest text-slate-500">
-                Employee List
-              </p> */}
-              <div className="relative w-full xl:w-[320px]">
-                <SearchIcon
-                  sx={{ fontSize: 16 }}
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-                <input
-                  value={employeeSearch}
-                  onChange={(event) => setEmployeeSearch(event.target.value)}
-                  placeholder="Search name, role, email..."
-                  className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-4 text-[12px] outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
-                />
-              </div>
-            </div>
-
-            {isLoading ? (
-              <div className="flex flex-1 items-center justify-center py-20">
-                <CircularProgress size={22} sx={{ color: "#2563eb" }} />
-              </div>
-            ) : tableRows.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center py-20 text-slate-400">
-                <SearchIcon sx={{ fontSize: 28 }} />
-                <p className="mt-3 font-pmedium">
-                  {employeeSearch.trim()
-                    ? "No matching employees found."
-                    : "No employees in this workspace yet."}
-                </p>
-              </div>
-            ) : (
-              <div className="flex-1 overflow-x-auto">
-                <table className="w-full table-fixed text-left">
-                  <thead className="border-b border-slate-100 bg-slate-50/50 text-[10px] uppercase tracking-widest text-slate-500">
-                    <tr>
-                      <th className="w-[30%] px-3 py-4 text-left">Employee</th>
-                      <th className="w-[16%] px-3 py-4 text-left">Role</th>
-                      <th className="w-[20%] px-3 py-4 text-left">Access Level</th>
-                      <th className="w-[16%] px-3 py-4 text-left">Status</th>
-                      <th className="w-[18%] px-3 py-4 text-center">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {tableRows.map((member) => {
-                      const isFounder =
-                        getMemberRoleCategory(member.designation) === "Founder";
-                      const initials =
-                        (member.name || member.email || "?")
-                          .split(/[\s@._-]+/)
-                          .filter(Boolean)
-                          .map((part) => part.charAt(0))
-                          .slice(0, 2)
-                          .join("")
-                          .toUpperCase() || "?";
-                      const accessCount = getMemberAccessCount(
-                        member,
-                        selectedWorkspace?.workspaceId,
-                        !hasRealWorkspaces,
-                      );
-                      const status = getMemberStatus(member);
-                      return (
-                        <tr key={member._id} className="transition hover:bg-slate-50/60">
-                          <td className="px-3 py-4">
-                            <div className="flex min-w-0 items-center gap-2">
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-[9px] font-pmedium text-white">
-                                {initials}
-                              </div>
-                              <div className="min-w-0">
-                                <p
-                                  className="truncate whitespace-nowrap font-pmedium text-slate-900"
-                                  title={member.name || "-"}
-                                >
-                                  {member.name || "-"}
-                                </p>
-                                <p
-                                  className="truncate text-[10px] text-slate-400"
-                                  title={member.email || "-"}
-                                >
-                                  {member.email || "-"}
-                                </p>
-                              </div>
-                            </div>
-                          </td>
-                          <td
-                            className="truncate px-3 py-4 font-pmedium text-slate-700"
-                            title={member.designation || "-"}
-                          >
-                            {String(member.designation || "").trim() || "-"}
-                          </td>
-                          <td className="px-3 py-4">
-                            {isFounder ? (
-                              <span className={`${STATUS_PILL_BASE} gap-1 bg-emerald-50 text-emerald-700`}>
-                                <SecurityIcon sx={{ fontSize: 12 }} />
-                                Full Access
-                              </span>
-                            ) : (
-                              <span
-                                className={`text-[11px] font-semibold ${
-                                  accessCount ? "text-slate-700" : "text-slate-400"
-                                }`}
-                              >
-                                {accessCount} Modules Enabled
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-3 py-4">
-                            <span className={statusPillClass(status)}>{status}</span>
-                          </td>
-                          <td className="px-3 py-4">
-                            <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                              <Tooltip
-                                title={
-                                  isFounder
-                                    ? "Founder has full access to all workspace features"
-                                    : "Configure module access"
-                                }
-                              >
-                                <span
-                                  data-tour="module-access-open-employee"
-                                  className="inline-flex"
-                                >
-                                  <button
-                                    type="button"
-                                    disabled={isFounder}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      openEmployeeAccess(member);
-                                    }}
-                                    aria-label={`Configure module access for ${member.name || "employee"}`}
-                                    title="Configure module access"
-                                    className="rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-100 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-100 disabled:hover:text-slate-600"
-                                  >
-                                    <SecurityIcon sx={{ fontSize: 14 }} />
-                                  </button>
-                                </span>
-                              </Tooltip>
-                              <span
-                                data-tour="module-access-row-menu"
-                                className="inline-flex"
-                              >
-                                <ThreeDotMenu
-                                  rowId={member._id}
-                                  menuItems={[
-                                    member.isDeleted
-                                      ? {
-                                          label: "Reactivate",
-                                          onClick: () =>
-                                            toggleAccountStatusMutation.mutate({
-                                              memberId: member._id,
-                                              isDeleted: false,
-                                            }),
-                                        }
-                                      : {
-                                          label: "Delete Account",
-                                          onClick: () =>
-                                            toggleAccountStatusMutation.mutate({
-                                              memberId: member._id,
-                                              isDeleted: true,
-                                            }),
-                                        },
-                                  ]}
-                                />
-                              </span>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <DataTable
+            rows={tableRows}
+            rowKey={(member) => member._id}
+            loading={isLoading}
+            emptyText={employeeSearch.trim()
+              ? "No matching employees found."
+              : "No employees in this workspace yet."}
+            searchValue={employeeSearch}
+            onSearchChange={setEmployeeSearch}
+            searchPlaceholder="Search name, role, email..."
+            tableProps={{ "data-tour": "module-access-employee-table" }}
+            columns={[
+              {
+                key: "employee",
+                header: "Employee",
+                render: (member) => {
+                  const initials =
+                    (member.name || member.email || "?")
+                      .split(/[\s@._-]+/)
+                      .filter(Boolean)
+                      .map((part) => part.charAt(0))
+                      .slice(0, 2)
+                      .join("")
+                      .toUpperCase() || "?";
+                  return (
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-[9px] font-pmedium text-white">
+                        {initials}
+                      </div>
+                      <div className="min-w-0">
+                        <p
+                          className="truncate whitespace-nowrap font-pmedium text-slate-900"
+                          title={member.name || "-"}
+                        >
+                          {member.name || "-"}
+                        </p>
+                        <p
+                          className="truncate text-[10px] text-slate-400"
+                          title={member.email || "-"}
+                        >
+                          {member.email || "-"}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                },
+              },
+              {
+                key: "role",
+                header: "Role",
+                render: (member) => (
+                  <div className="block truncate" title={member.designation || "-"}>
+                    {String(member.designation || "").trim() || "-"}
+                  </div>
+                ),
+              },
+              {
+                key: "accessLevel",
+                header: "Access Level",
+                render: (member) => {
+                  const isFounder =
+                    getMemberRoleCategory(member.designation) === "Founder";
+                  const accessCount = getMemberAccessCount(
+                    member,
+                    selectedWorkspace?.workspaceId,
+                    !hasRealWorkspaces,
+                  );
+                  return isFounder ? (
+                    <span className={`${STATUS_PILL_BASE} gap-1 bg-emerald-50 text-emerald-700`}>
+                      <SecurityIcon sx={{ fontSize: 12 }} />
+                      Full Access
+                    </span>
+                  ) : (
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        accessCount ? "text-slate-700" : "text-slate-400"
+                      }`}
+                    >
+                      {accessCount} Modules Enabled
+                    </span>
+                  );
+                },
+              },
+              {
+                key: "status",
+                header: "Status",
+                render: (member) => {
+                  const status = getMemberStatus(member);
+                  return <span className={statusPillClass(status)}>{status}</span>;
+                },
+              },
+            ]}
+            actionsHeader="Actions"
+            actions={(member) => {
+              const isFounder =
+                getMemberRoleCategory(member.designation) === "Founder";
+              return (
+                <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  <Tooltip
+                    title={
+                      isFounder
+                        ? "Founder has full access to all workspace features"
+                        : "Configure module access"
+                    }
+                  >
+                    <span
+                      data-tour="module-access-open-employee"
+                      className="inline-flex"
+                    >
+                      <button
+                        type="button"
+                        disabled={isFounder}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          openEmployeeAccess(member);
+                        }}
+                        aria-label={`Configure module access for ${member.name || "employee"}`}
+                        title="Configure module access"
+                        className="rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-blue-100 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-slate-100 disabled:hover:text-slate-600"
+                      >
+                        <SecurityIcon sx={{ fontSize: 14 }} />
+                      </button>
+                    </span>
+                  </Tooltip>
+                  <span
+                    data-tour="module-access-row-menu"
+                    className="inline-flex"
+                  >
+                    <ThreeDotMenu
+                      rowId={member._id}
+                      menuItems={[
+                        member.isDeleted
+                          ? {
+                              label: "Reactivate",
+                              onClick: () =>
+                                toggleAccountStatusMutation.mutate({
+                                  memberId: member._id,
+                                  isDeleted: false,
+                                }),
+                            }
+                          : {
+                              label: "Delete Account",
+                              onClick: () =>
+                                toggleAccountStatusMutation.mutate({
+                                  memberId: member._id,
+                                  isDeleted: true,
+                                }),
+                            },
+                      ]}
+                    />
+                  </span>
+                </div>
+              );
+            }}
+          />
         </div>
       </PageFrame>
 
