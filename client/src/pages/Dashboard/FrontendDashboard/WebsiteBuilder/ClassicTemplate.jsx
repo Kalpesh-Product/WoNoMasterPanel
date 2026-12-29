@@ -4,6 +4,7 @@ import { ChevronDown } from "lucide-react";
 import { api } from "../../../../utils/axios";
 import { Country, State, City } from "country-state-city";
 import { buildClassicThemeCss } from "./templates/classicTheme";
+import { keepShownFaqs } from "./templates/draftFaqs";
 const LIVE_PREVIEW_DRAFT_STORAGE_KEY = "website_builder_live_preview_draft";
 const normalizeSlug = (value) => String(value || "").trim().toLowerCase().replace(/\s+/g, "-");
 const FALLBACK_NAV = [
@@ -623,7 +624,7 @@ const ClassicTemplate = () => {
           setDraft(null);
           return;
         }
-        setDraft(JSON.parse(raw));
+        setDraft(keepShownFaqs(JSON.parse(raw)));
       } catch (error) {
         console.error("Failed to parse preview draft", error);
       }

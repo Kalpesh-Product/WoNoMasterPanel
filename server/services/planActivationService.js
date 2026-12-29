@@ -91,7 +91,10 @@ const activatePaidPlanForCompany = async ({
         purchasedPlan: normalizedPlan,
         billingCycle: billingCycle === "annual" ? "annual" : "monthly",
         planStatus: "active",
-        planStartDate: workspace.planStartDate || periodStart || paidAt,
+        // Plan Started shows the current billing period, not the first
+        // trial/subscription start. Each renewal moves it to the new period
+        // start (e.g. 18 Dec -> 18 Jan), matching Plan Expires.
+        planStartDate: periodStart || workspace.planStartDate || paidAt,
         planLastPaidAt: paidAt,
         planExpiryWarningSentAt: null,
         isTrialing: false,

@@ -82,6 +82,7 @@ test("paid Custom activation updates every matched unit with lifecycle and selec
   });
 
   const paidAt = new Date("2026-12-09T10:00:00.000Z");
+  const periodStart = new Date("2026-12-09T10:00:00.000Z");
   const periodEnd = new Date("2027-01-09T10:00:00.000Z");
   const result = await activatePaidPlanForCompany({
     companyId: "company-1",
@@ -90,6 +91,7 @@ test("paid Custom activation updates every matched unit with lifecycle and selec
     plan: "custom",
     billingCycle: "monthly",
     paidAt,
+    periodStart,
     periodEnd,
     customModuleIds: ["finance-dashboard", "hr-dashboard"],
     customPlanMonthlyPriceUsd: 249,
@@ -107,5 +109,6 @@ test("paid Custom activation updates every matched unit with lifecycle and selec
     assert.equal(update.$set.enabledModuleIds.includes("stale-addon"), false);
     assert.equal(update.$set.customPlanMonthlyPriceUsd, 249);
     assert.equal(update.$set.planExpiryDate, periodEnd);
+    assert.equal(update.$set.planStartDate, periodStart);
   }
 });

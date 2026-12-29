@@ -37,6 +37,17 @@ const normalizeBillingCycle = (value) =>
     ? String(value).trim().toLowerCase()
     : "monthly";
 
+// Stripe API 2025-03-31.basil moved the subscription reference on invoices
+// from invoice.subscription to invoice.parent.subscription_details.subscription.
+// Read both so webhooks work with old and new payload shapes.
+const resolveInvoiceSubscriptionId = (invoice) => {
+  const raw =
+    invoice?.parent?.subscription_details?.subscription ??
+    invoice?.subscription ??
+    "";
+  return typeof raw === "object" ? String(raw?.id || "") : String(raw || "");
+};
+
 const escapeRegex = (value = "") => String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const normalizeIdList = (value = []) =>
@@ -994,8 +1005,8 @@ const handleTrialSubscriptionCheckoutCompleted = async (session) => {
 // created. Extends planExpiryDate the same way applyPaidPlanToWorkspace
 // does for a renewed Payment Link, and records a matching PlanPaymentLink
 // row so it lands in the same history views.
-const handleSubscriptionInvoicePaid = async (invoice) => {
-  const subscriptionId = invoice.subscription;
+const handleSubscriptionInvoicePaid = async (invoice, options = {}) => {
+  const subscriptionId = resolveInvoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
 
   const leadCompany = await HostLeadCompany.findOne({ stripeSubscriptionId: subscriptionId });
@@ -1010,31 +1021,58 @@ const handleSubscriptionInvoicePaid = async (invoice) => {
     companyId: leadCompany.companyId,
     companyName: leadCompany.companyName,
   });
-  const { start: periodStart, end: periodEnd } = computeProjectedPeriod(
-    workspace?.planExpiryDate,
-    "monthly",
-  );
-  const now = new Date();
+  // The invoice line's period is the billing month this payment covers. The
+  // invoice's top-level period_start/period_end can still point at the
+  // previous cycle, so prefer the matching subscription line, then fall back
+  // to the invoice fields, then to a projected monthly period.
+  const projected = computeProjectedPeriod(workspace?.planExpiryDate, "monthly");
+  const invoiceLine =
+    invoice.lines?.data?.find(
+      (line) =>
+        line?.parent?.subscription_item_details?.subscription === subscriptionId,
+    ) || invoice.lines?.data?.[0];
+  const linePeriod = invoiceLine?.period || {};
+  const periodStartUnix = linePeriod.start || invoice.period_start;
+  const periodEndUnix = linePeriod.end || invoice.period_end;
+  const periodStart = periodStartUnix
+    ? new Date(periodStartUnix * 1000)
+    : projected.start;
+  const periodEnd = periodEndUnix
+    ? new Date(periodEndUnix * 1000)
+    : projected.end;
+  const paidAt = invoice.status_transitions?.paid_at
+    ? new Date(invoice.status_transitions.paid_at * 1000)
+    : new Date();
+  const interval = invoiceLine?.price?.recurring?.interval || "month";
+  const billingCycle = interval === "year" ? "annual" : "monthly";
 
-  if (workspace) {
-    await Workspace.updateOne(
-      { _id: workspace._id },
-      {
-        $set: {
-          selectedPlan: "professional",
-          planStatus: "active",
-          planExpiryDate: periodEnd,
-          planLastPaidAt: now,
-          planExpiryWarningSentAt: null,
-          isTrialing: false,
-        },
+  // Same activation path as a renewed Payment Link: flips the workspace from
+  // trial to paid, sets purchasedPlan, and restores Professional modules.
+  await activatePaidPlanForCompany({
+    companyId: leadCompany.companyId,
+    companyName: leadCompany.companyName,
+    workspaceId: workspace?._id,
+    plan: "professional",
+    billingCycle,
+    paidAt,
+    periodStart,
+    periodEnd,
+  });
+
+  await HostLeadCompany.updateOne(
+    { _id: leadCompany._id },
+    {
+      $set: {
+        plan: "professional",
+        billingCycle,
+        paymentStatus: true,
+        paymentConfirmedAt: leadCompany.paymentConfirmedAt || paidAt,
+        subscriptionStatus: "active",
+        isTrialActive: false,
+        upgradeStatus: "active",
       },
-    );
-  }
-
-  leadCompany.subscriptionStatus = "active";
-  leadCompany.isTrialActive = false;
-  await leadCompany.save();
+    },
+  );
 
   const amount = (invoice.amount_paid || 0) / 100;
   await PlanPaymentLink.create({
@@ -1047,7 +1085,7 @@ const handleSubscriptionInvoicePaid = async (invoice) => {
     plan: "professional",
     previousPlan: "professional",
     changeType: "renewal",
-    billingCycle: "monthly",
+    billingCycle,
     amount,
     currency: invoice.currency || "usd",
     periodStart,
@@ -1058,9 +1096,10 @@ const handleSubscriptionInvoicePaid = async (invoice) => {
     invoicePdfUrl: invoice.invoice_pdf || null,
     hostedInvoiceUrl: invoice.hosted_invoice_url || null,
     status: "paid",
-    paidAt: now,
+    paidAt,
   });
 
+  if (options.notify === false) return;
   await sendMail({
     to: leadCompany.pocEmail,
     ...buildPlanPaymentConfirmationEmail({
@@ -1068,7 +1107,7 @@ const handleSubscriptionInvoicePaid = async (invoice) => {
       companyName: leadCompany.companyName,
       planLabel: PLAN_LABELS.professional,
       amount,
-      paidAt: now,
+      paidAt,
       periodEnd,
       changeType: "renewal",
       invoiceUrl: invoice.hosted_invoice_url || invoice.invoice_pdf,
@@ -1196,7 +1235,7 @@ const handleSubscriptionUpdated = async (subscription, previousAttributes = {}) 
 // eventually downgrades them once planExpiryDate passes, same safety net
 // already in place for every other expiry case.
 const handleSubscriptionPaymentFailed = async (invoice) => {
-  const subscriptionId = invoice.subscription;
+  const subscriptionId = resolveInvoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
 
   const leadCompany = await HostLeadCompany.findOneAndUpdate(

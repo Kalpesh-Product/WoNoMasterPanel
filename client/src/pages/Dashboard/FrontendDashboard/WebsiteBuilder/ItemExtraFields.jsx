@@ -87,6 +87,18 @@ export const CheckboxField = ({ field, label }) => (<label className="flex curso
     <input type="checkbox" checked={field.value === true || field.value === "true"} onChange={(event) => field.onChange(event.target.checked)} className="h-4 w-4 rounded border-slate-300 accent-[#2563EB]"/>
     {label}
   </label>);
+// Registers a count (seats, people, months). Clears zero and negatives as they are typed.
+export const registerCount = (register, name) => {
+    const registration = register(name, { valueAsNumber: true });
+    return {
+        ...registration,
+        onChange: (event) => {
+            if (event.target.value !== "" && Number(event.target.value) <= 0)
+                event.target.value = "";
+            return registration.onChange(event);
+        },
+    };
+};
 // Renders the optional vertical-specific fields for one offering item inside a
 // collapsed section, so the existing forms stay short for people who don't need it.
 const ItemExtraFields = ({ control, register, name, kind }) => (<details className="mt-4 rounded-xl border border-slate-200/70 bg-slate-50/40 px-4 py-3">
@@ -110,7 +122,7 @@ const ItemExtraFields = ({ control, register, name, kind }) => (<details classNa
                 </option>))}
             </WebsiteFormField>);
         }
-        return (<WebsiteFormField key={def.key} label={def.label} type={def.type} placeholder={def.placeholder} registration={register(path, def.type === "number" ? { valueAsNumber: true } : undefined)}/>);
+        return (<WebsiteFormField key={def.key} label={def.label} type={def.type} placeholder={def.placeholder} min={def.type === "number" ? 1 : undefined} registration={def.type === "number" ? registerCount(register, path) : register(path)}/>);
     })}
     </div>
   </details>);

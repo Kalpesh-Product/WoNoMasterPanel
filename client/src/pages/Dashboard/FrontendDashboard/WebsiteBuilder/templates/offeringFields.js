@@ -131,6 +131,10 @@ const asNumber = (value) => {
     const n = Number(value);
     return Number.isFinite(n) ? n : undefined;
 };
+const asCount = (value) => {
+    const n = asNumber(value);
+    return n !== undefined && n > 0 ? n : undefined;
+};
 /**
  * Normalises the optional fields of one item for the preview draft / template
  * data. Mirrors server/utils/websiteOfferingFields.ts. Empty values are kept as
@@ -150,7 +154,7 @@ export const pickItemExtras = (kind, item) => {
         else if (field.type === "list")
             extras[field.key] = asList(raw);
         else if (field.type === "number")
-            extras[field.key] = asNumber(raw);
+            extras[field.key] = asCount(raw);
         else if (field.key === "spiceLevel")
             extras[field.key] = asNumber(raw) ?? 0;
         else

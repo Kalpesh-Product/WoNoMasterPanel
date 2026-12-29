@@ -46,6 +46,7 @@ export const DEFAULT_TEMPLATE_ID = "default";
 export const TEMPLATE_REGISTRY = {
     [DEFAULT_TEMPLATE_ID]: {
         id: DEFAULT_TEMPLATE_ID,
+        supportsLogoCarousel: true,
         name: "Classic",
         description: "The original WoNo layout — clean, spacious, corporate.",
         component: ClassicTemplate,
@@ -58,6 +59,7 @@ export const TEMPLATE_REGISTRY = {
     },
     "fresh-studio": {
         id: "fresh-studio",
+        supportsLogoCarousel: true,
         name: "Fresh Studio",
         description: "Clean, structured, and accessible — near-black text on white with a fresh green accent, pill buttons.",
         component: FreshStudioTemplate,
@@ -310,6 +312,7 @@ export const TEMPLATE_REGISTRY = {
     },
     commons: {
         id: "commons",
+        supportsLogoCarousel: true,
         name: "Commons",
         description: "Co-working style — a bold headline over a bento grid, an interactive space explorer and a visit form on the home page. Enquiry-led, no plan tables. Made for co-working, works for any service.",
         component: CommonsTemplate,
@@ -324,6 +327,7 @@ export const TEMPLATE_REGISTRY = {
     },
     huddle: {
         id: "huddle",
+        supportsLogoCarousel: true,
         name: "Huddle",
         description: "Booking-led — a date, time and duration panel on the home page that filters the rooms, room rows with hourly rates and a rate table. Made for meeting rooms, works for any service.",
         component: HuddleTemplate,
@@ -380,6 +384,7 @@ export const TEMPLATE_REGISTRY = {
     },
     workhub: {
         id: "workhub",
+        supportsLogoCarousel: true,
         name: "WorkHub",
         description: "Polished corporate meeting-space design — blue accents, modular service cards, location storytelling, member proof and a focused enquiry flow.",
         component: WorkhubTemplate,
@@ -417,6 +422,7 @@ export const TEMPLATE_REGISTRY = {
     },
     coplace: {
       id: "coplace",
+      supportsLogoCarousel: true,
       name: "CoPlace",
       description: "A mint-accented coworking template with a circular photo hero, workspace plans, and tour enquiries.",
       component: CoPlaceTemplate,
@@ -454,6 +460,7 @@ export const TEMPLATE_REGISTRY = {
     },
     "warm-organic": {
         id: "warm-organic",
+        supportsLogoCarousel: true,
         name: "Warm Organic",
         description: "Serif headings, blob-cropped imagery, rust/forest/sand palette, soft rounded cards.",
         component: WarmOrganicTemplate,
@@ -466,6 +473,7 @@ export const TEMPLATE_REGISTRY = {
     },
     "emerald-studio": {
         id: "emerald-studio",
+        supportsLogoCarousel: true,
         name: "Emerald Studio",
         description: "Light steel-blue canvas, frosted panels, white accents and Fraunces serif headings — calm, clean and modern.",
         component: EmeraldStudioTemplate,
@@ -479,6 +487,7 @@ export const TEMPLATE_REGISTRY = {
     // Backward-compatible renderer alias for previews saved before the rename.
     "figma-make": {
         id: "figma-make",
+        supportsLogoCarousel: true,
         name: "Emerald Studio",
         description: "Light steel-blue canvas, frosted panels, white accents and Fraunces serif headings — calm, clean and modern.",
         component: EmeraldStudioTemplate,

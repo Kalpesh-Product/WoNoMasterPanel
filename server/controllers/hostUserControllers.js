@@ -4613,11 +4613,11 @@ const handleStripeWebhook = async (req, res) => {
         );
       }
     }
-  } else if (event.type === "invoice.paid") {
+  } else if (event.type === "invoice.paid" || event.type === "invoice.payment_succeeded") {
     try {
       await handleSubscriptionInvoicePaid(event.data.object);
     } catch (error) {
-      console.error("Failed to process subscription invoice.paid:", error);
+      console.error(`Failed to process subscription ${event.type}:`, error);
     }
   } else if (event.type === "customer.subscription.deleted") {
     try {

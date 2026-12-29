@@ -37,7 +37,7 @@ const MenuSection = ({ control, register }) => {
                           Remove current image
                         </button>
                       </div>) : null}
-                    <UploadFileInput id={`menuItems.${index}.image`} value={field.value instanceof File ? field.value : null} label="Menu Image" onChange={field.onChange}/>
+                    <UploadFileInput allowedExtensions={["jpg", "jpeg", "png", "webp"]} id={`menuItems.${index}.image`} value={field.value instanceof File ? field.value : null} label="Menu Image" onChange={field.onChange}/>
                   </div>)}/>
             </div>
             <ItemExtraFields control={control} register={register} name={`menuItems.${index}`} kind="menu"/>

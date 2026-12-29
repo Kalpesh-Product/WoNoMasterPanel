@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Country, State, City } from "country-state-city";
 import { api } from "../../../../../utils/axios";
 import { setActiveTemplateCurrency } from "./templateKit";
+import { keepShownFaqs } from "./draftFaqs";
 const LIVE_PREVIEW_DRAFT_STORAGE_KEY = "website_builder_live_preview_draft";
 
 // Read synchronously so the very first render already has the draft (when one is already
@@ -26,7 +27,7 @@ const readPreviewDraftRaw = () => {
 const parsePreviewDraft = (raw) => {
   if (!raw) return null;
   try {
-    return JSON.parse(raw);
+    return keepShownFaqs(JSON.parse(raw));
   } catch (error) {
     console.error("Failed to parse preview draft", error);
     return null;

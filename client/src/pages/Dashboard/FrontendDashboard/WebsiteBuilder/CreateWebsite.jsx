@@ -27,7 +27,8 @@ import PackagesSection from "./PackagesSection";
 import DormsSection from "./DormsSection";
 import MenuSection from "./MenuSection";
 import Skeleton from "../../../../components/ui/Skeleton";
-import { TEMPLATE_REGISTRY, DEFAULT_TEMPLATE_ID } from "./templates/templateRegistry";
+import { TEMPLATE_REGISTRY, DEFAULT_TEMPLATE_ID, resolveTemplate } from "./templates/templateRegistry";
+import { isPhoneNumber, isValidWhatsApp, keepPhoneCharacters, keepWhatsAppDigits } from "./contactNumbers";
 import TemplateChangeRequestControl from "./TemplateChangeRequestControl";
 import TemplateContentPanel from "./TemplateContentPanel";
 import { emptyTemplateContent, hasTemplateContent, normalizeTemplateContent } from "./templates/templateContent";
@@ -83,6 +84,31 @@ const buildDefaultProductPage = (name = "Service Page 1") => {
 };
 const MAX_SUB_PRODUCTS_PER_PAGE = 12;
 const MAX_SUB_PRODUCT_IMAGES = 5;
+const MAX_TESTIMONIALS = 10;
+const PHONE_RULE = {
+  validate: (value) => {
+    const phone = String(value ?? "").trim();
+    return !phone || isPhoneNumber(phone) || "Use 7-15 digits; +, spaces, brackets and - allowed";
+  }
+};
+const WHATSAPP_RULE = {
+  validate: (value) => isValidWhatsApp(value) || "Use 7-15 digits, including the country code"
+};
+const FIELD_LABELS = {
+  companyName: "Company name",
+  about: "About",
+  phone: "Phone",
+  socials: "WhatsApp number"
+};
+const showInvalidFields = (keys) =>
+  toast.error(`Fix these fields before publishing: ${keys.map((key) => FIELD_LABELS[key] || key).join(", ")}`);
+// react-hook-form skips rules on fields whose page tab is closed, so publishing
+// checks these again from the saved values.
+const getInvalidContactFields = (formValues) =>
+  [
+    ["phone", PHONE_RULE.validate(formValues?.phone)],
+    ["socials", WHATSAPP_RULE.validate(formValues?.socials?.whatsapp)]
+  ].filter(([, result]) => result !== true).map(([key]) => key);
 const defaultTestimonial = {
   name: "",
   jobPosition: "",
@@ -1272,7 +1298,7 @@ const CreateWebsite = () => {
     mapUrl: 2048,
     heroVideoUrl: 2048,
     websiteEmail: 100,
-    phone: 30,
+    phone: 20,
     address: 200,
     registeredCompanyName: 100,
     copyrightText: 200
@@ -3493,6 +3519,7 @@ const CreateWebsite = () => {
     name={`productDropdownPages.${activeProductPageTab}.heroImage`}
     control={control}
     render={({ field }) => <UploadFileInput
+      allowedExtensions={["jpg", "jpeg", "png", "webp"]}
       value={field.value}
       label="Hero Image"
       onChange={field.onChange}
@@ -3991,6 +4018,7 @@ const CreateWebsite = () => {
     name={`founders.${index}.image`}
     control={control}
     render={({ field: field2 }) => <UploadFileInput
+      allowedExtensions={["jpg", "jpeg", "png", "webp"]}
       value={field2.value}
       label="Founder Photo"
       onChange={field2.onChange}
@@ -4072,6 +4100,7 @@ const CreateWebsite = () => {
     name={`aboutPageImageCards.${index}.image`}
     control={control}
     render={({ field: field2 }) => <UploadFileInput
+      allowedExtensions={["jpg", "jpeg", "png", "webp"]}
       value={field2.value}
       label="Profile Image"
       onChange={field2.onChange}
@@ -4412,7 +4441,14 @@ const CreateWebsite = () => {
                       <Controller
     name="phone"
     control={control}
-    render={({ field }) => <WebsiteFormField field={field} label="Phone" />}
+    rules={PHONE_RULE}
+    render={({ field }) => <WebsiteFormField
+      field={{ ...field, onChange: (e) => field.onChange(keepPhoneCharacters(e.target.value)) }}
+      label="Phone"
+      maxLength={CHAR_LIMITS.phone}
+      helperText={errors?.phone?.message}
+      error={!!errors.phone}
+    />}
   />
                       <Controller
     name="address"
@@ -4513,6 +4549,7 @@ const CreateWebsite = () => {
     name="companyLogo"
     control={control}
     render={({ field }) => <UploadFileInput
+      allowedExtensions={["jpg", "jpeg", "png", "webp"]}
       id="companyLogo"
       value={field.value}
       label="Company Logo"
@@ -4547,6 +4584,7 @@ const CreateWebsite = () => {
       name="mainHeroImage"
       control={control}
       render={({ field }) => <UploadFileInput
+        allowedExtensions={["jpg", "jpeg", "png", "webp"]}
         id="mainHeroImage"
         value={field.value}
         label="Main Hero Image"
@@ -4796,6 +4834,7 @@ const CreateWebsite = () => {
       name={`productDropdownPages.${index}.homeCardImage`}
       control={control}
       render={({ field }) => <UploadFileInput
+        allowedExtensions={["jpg", "jpeg", "png", "webp"]}
         value={field.value}
         label="Card Image"
         onChange={field.onChange}
@@ -4962,7 +5001,7 @@ const CreateWebsite = () => {
                             </div>
                           </div>
                           <WebsiteFormField value={faq.question} onChange={(e) => updateFaq(idx, "question", e.target.value)} label="Question" maxLength={200} />
-                          <WebsiteFormField value={faq.answer} onChange={(e) => updateFaq(idx, "answer", e.target.value)} label="Answer" multiline minRows={2} maxLength={500} />
+                          <WebsiteFormField value={faq.answer} onChange={(e) => updateFaq(idx, "answer", e.target.value)} label="Answer" multiline minRows={2} maxLength={500} helperText={faq.question?.trim() && !faq.answer?.trim() ? "Add an answer to show this FAQ on your website." : void 0} />
                         </div>)}
                       {faqs.length < 10 ? <button type="button" onClick={addFaq} className="text-[#2563EB] text-sm font-semibold hover:underline inline-flex items-center gap-1 transition-all w-fit">+ Add FAQ</button> : <p className="text-xs text-slate-400">Maximum 10 FAQs reached.</p>}
                     </div>;
@@ -5256,21 +5295,21 @@ const CreateWebsite = () => {
                   </div>)}
 
                 <div>
-                  <button
+                  {testimonialFields.length < MAX_TESTIMONIALS ? <button
     type="button"
     onClick={() => appendTestimonial({ ...defaultTestimonial })}
     className="text-[#2563EB] text-sm font-semibold hover:underline inline-flex items-center gap-1 transition-all"
   >
                     + Add Testimonial
-                  </button>
+                  </button> : <p className="text-xs text-slate-400">Maximum {MAX_TESTIMONIALS} testimonials reached.</p>}
                 </div>
               </div>
             </div>}
 
             {
-    /* Logo Carousel — shown just before Contact & Footer on home page */
+    /* Logo Carousel — shown just before Contact & Footer, only on templates that render it */
   }
-            {activeSections.includes("contact") && <div className="col-span-2">
+            {activeSections.includes("contact") && resolveTemplate(watch("themeVariant")).supportsLogoCarousel && <div className="col-span-2">
               <div className="py-4 border-b-default border-borderGray flex items-center justify-between" data-tour="wb-editor-trusted-by-section">
                 <div className="flex items-center gap-3">
                   <span className="text-subtitle font-pmedium inline-flex items-center gap-2">Trusted By Section <SectionPreviewInfo section="logoCarousel" /></span>
@@ -5313,6 +5352,7 @@ const CreateWebsite = () => {
       id="logo-carousel-logos-persistent"
     />}
   />
+                  {values?.logoCarousel?.logos?.length && values.logoCarousel.enabled !== true ? <p className="mt-2 text-xs text-amber-600">Tick Enable above to show these logos on your website.</p> : null}
                 </div>
               </div>
             </div>}
@@ -5381,8 +5421,9 @@ const CreateWebsite = () => {
                 <Controller
     name="phone"
     control={control}
+    rules={PHONE_RULE}
     render={({ field }) => <WebsiteFormField
-      field={field}
+      field={{ ...field, onChange: (e) => field.onChange(keepPhoneCharacters(e.target.value)) }}
       label="Phone"
       maxLength={CHAR_LIMITS.phone}
       helperText={getHelperText(
@@ -5469,6 +5510,7 @@ const CreateWebsite = () => {
     key={`social-${platform.key}`}
     name={`socials.${platform.key}`}
     control={control}
+    rules={platform.key === "whatsapp" ? WHATSAPP_RULE : void 0}
     render={({ field }) => {
       const current = field.value || { enabled: false, link: "" };
       return <div className="flex items-center gap-3">
@@ -5490,7 +5532,12 @@ const CreateWebsite = () => {
                               </label>
                               <WebsiteFormField
         value={current.link || ""}
-        onChange={(e) => field.onChange({ ...current, link: e.target.value })}
+        onChange={(e) => field.onChange({
+          ...current,
+          link: platform.key === "whatsapp" ? keepWhatsAppDigits(e.target.value) : e.target.value
+        })}
+        helperText={errors?.socials?.[platform.key]?.message}
+        error={!!errors?.socials?.[platform.key]}
         disabled={current.enabled !== true}
         label={platform.key === "whatsapp" ? "WhatsApp Number" : `${platform.label} Link`}
         placeholder={platform.placeholder}
@@ -5726,8 +5773,13 @@ const CreateWebsite = () => {
       if (isWebsiteSubmitting || isRedirectingAfterCreate) return;
       setShowConfirmPopup(false);
       void handleSubmit((values2, e) => {
+        const invalidFields = getInvalidContactFields(values2);
+        if (invalidFields.length) {
+          showInvalidFields(invalidFields);
+          return;
+        }
         submitCreateWebsite(values2, e);
-      })();
+      }, (formErrors) => showInvalidFields(Object.keys(formErrors)))();
     }}
   >
                 {isWebsiteSubmitting ? effectiveEditMode ? "Submitting..." : "Publishing..." : effectiveEditMode ? "Confirm & Submit" : "Confirm & Publish"}

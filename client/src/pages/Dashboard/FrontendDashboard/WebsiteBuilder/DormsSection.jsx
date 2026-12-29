@@ -2,7 +2,7 @@ import { Controller, useFieldArray } from "react-hook-form";
 import UploadMultipleFilesInput from "../../../../components/website-builder/UploadMultipleFilesInput";
 import EnabledSwitch from "../../../../components/ui/EnabledSwitch";
 import WebsiteFormField from "../../../../components/WebsiteFormField";
-import ItemExtraFields, { OfferingDescription } from "./ItemExtraFields";
+import ItemExtraFields, { OfferingDescription, registerCount } from "./ItemExtraFields";
 const DormsSection = ({ control, register }) => {
     const { fields, append, remove } = useFieldArray({
         control,
@@ -25,7 +25,7 @@ const DormsSection = ({ control, register }) => {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <WebsiteFormField label="Title" registration={register(`dorms.${index}.title`)}/>
-              <WebsiteFormField label="Capacity" type="number" registration={register(`dorms.${index}.capacity`, { valueAsNumber: true })}/>
+              <WebsiteFormField label="Capacity" type="number" min={1} registration={registerCount(register, `dorms.${index}.capacity`)}/>
               <WebsiteFormField label="Price" registration={register(`dorms.${index}.price`)}/>
               <OfferingDescription control={control} register={register} name={`dorms.${index}.description`} kind="offering"/>
             </div>
