@@ -2,7 +2,10 @@ const { default: axios } = require("axios");
 const HostCompany = require("../models/hostCompany/hostCompany");
 const HostLeadCompany = require("../models/hostCompany/hostLeadCompany");
 const Workspace = require("../models/hostCompany/Workspace");
-const { uploadFileToS3, deleteFileFromS3ByUrl } = require("../config/s3config");
+const {
+  uploadImageWithWebpCopy,
+  deleteFileFromS3ByUrl,
+} = require("../config/s3config");
 const { getContinentForCountry } = require("../utils/countryContinent");
 
 // Kept in lockstep with HostPanel's server/controllers/listingControllers.ts
@@ -403,7 +406,7 @@ const createCompanyListing = async (req, res) => {
       const logoFile = req.files.find((f) => f.fieldname === "logo");
       if (logoFile) {
         const logoKey = `${folderPath}/logo/${sanitizeFileName(logoFile.originalname)}`;
-        const logoData = await uploadFileToS3(logoKey, logoFile);
+        const logoData = await uploadImageWithWebpCopy(logoKey, logoFile);
         listingData.logo = { url: logoData.url, id: logoData.id };
       }
     }
@@ -419,7 +422,7 @@ const createCompanyListing = async (req, res) => {
             const uniqueKey = `${folderPath}/images/${sanitizeFileName(
               file.originalname,
             )}`;
-            return uploadFileToS3(uniqueKey, file).then((data) => ({
+            return uploadImageWithWebpCopy(uniqueKey, file).then((data) => ({
               url: data.url,
               id: data.id,
               index: startIndex + i + 1,
@@ -802,7 +805,7 @@ const editCompanyListing = async (req, res) => {
       const logoFile = req.files.find((f) => f.fieldname === "logo");
       if (logoFile) {
         const logoKey = `${folderPath}/logo/${sanitize(logoFile.originalname)}`;
-        const logoData = await uploadFileToS3(logoKey, logoFile);
+        const logoData = await uploadImageWithWebpCopy(logoKey, logoFile);
         updateData.logo = { url: logoData.url, id: logoData.id };
       }
     }
@@ -820,7 +823,7 @@ const editCompanyListing = async (req, res) => {
         const results = await Promise.allSettled(
           imageFiles.map(async (file) => {
             const key = `${folderPath}/images/${sanitize(file.originalname)}`;
-            const data = await uploadFileToS3(key, file);
+            const data = await uploadImageWithWebpCopy(key, file);
             return { url: data.url, id: data.id };
           }),
         );

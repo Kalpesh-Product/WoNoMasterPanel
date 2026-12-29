@@ -1,5 +1,5 @@
 const axios = require("axios");
-const { uploadFileToS3 } = require("../../config/s3config");
+const { uploadImageWithWebpCopy } = require("../../config/s3config");
 
 const NOMADS_BASE_URL = process.env.NOMADS_BASE_URL;
 
@@ -88,7 +88,7 @@ const buildContentPayload = async (req, { folder = "blogs", titleField = "mainTi
             : new RegExp(`^nomads/${folder}/[^/]+/[^/]+/Section \\d+ Image/[^/]+$`).test(existingKey);
         const imageFolder = isMain ? "Main Image" : `Section ${index + 1} Image`;
         const key = isNomadsImage ? existingKey : `${baseFolder}/${imageFolder}/${sanitizeFileName(file.originalname)}`;
-        const uploaded = await uploadFileToS3(key, file);
+        const uploaded = await uploadImageWithWebpCopy(key, file);
         if (isMain) payload.mainImage = uploaded.url;
         else payload.sections[index] = { ...payload.sections[index], image: uploaded.url };
     }));

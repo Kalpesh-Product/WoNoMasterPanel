@@ -4,6 +4,7 @@ const {
   DeleteObjectCommand,
 } = require("@aws-sdk/client-s3");
 const { config } = require("dotenv");
+const sharp = require("sharp");
 
 config();
 
@@ -38,6 +39,42 @@ async function uploadFileToS3(route, file) {
   }
 }
 
+const WEBP_SOURCE_TYPES = new Set(["image/png", "image/jpeg", "image/jpg"]);
+
+// For pictures shown on the site (listing logos and photos; news, blog, event and place
+// pictures). Not for documents. Saves the original exactly as uploadFileToS3 does,
+// then (for PNG/JPEG) a smaller WebP copy in a "webp" sub-folder next to it, and returns
+// the copy's link with the original's id. The copy gets a unique name per upload: the
+// original keeps its uploaded file name, so re-uploading "logo.png" replaces it at the
+// same address, and a reused copy name could keep showing the old picture from browser
+// caches. If the copy can't be made, or isn't smaller, the original link is returned,
+// exactly as before. Same as uploadImageWithWebpCopy in the Nomads backend.
+async function uploadImageWithWebpCopy(route, file) {
+  const original = await uploadFileToS3(route, file);
+  if (!WEBP_SOURCE_TYPES.has(file?.mimetype)) return original;
+
+  try {
+    const slash = route.lastIndexOf("/");
+    const base = route.slice(slash + 1).replace(/\.[^.]+$/, "") || "image";
+    const webpRoute = `${route.slice(0, slash)}/webp/${base}-${Date.now()}.webp`;
+    // rotate() turns phone photos the right way up (from their orientation tag).
+    const webp = await sharp(file.buffer)
+      .rotate()
+      .webp({ quality: 85, effort: 4, smartSubsample: true })
+      .toBuffer();
+    if (webp.length >= file.buffer.length) return original;
+
+    const copy = await uploadFileToS3(webpRoute, {
+      buffer: webp,
+      mimetype: "image/webp",
+    });
+    return { id: original.id, url: copy.url };
+  } catch (error) {
+    console.error(`WebP copy failed for ${route}: ${error.message}`);
+    return original;
+  }
+}
+
 async function deleteFileFromS3ByUrl(fileUrl) {
   const urlObj = new URL(fileUrl);
   const key = decodeURIComponent(urlObj.pathname.slice(1));
@@ -56,5 +93,6 @@ async function deleteFileFromS3ByUrl(fileUrl) {
 
 module.exports = {
   uploadFileToS3,
+  uploadImageWithWebpCopy,
   deleteFileFromS3ByUrl,
 };
