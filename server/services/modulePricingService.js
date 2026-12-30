@@ -356,6 +356,7 @@ const computeCustomPlanPrice = async (
 };
 
 module.exports = {
+  buildCustomPlanPricingBreakdownFromRows,
   getOrCreatePlanPricingSettings,
   listModulePricing,
   expandCustomPlanModuleIds,

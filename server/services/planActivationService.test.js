@@ -2,10 +2,13 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const Workspace = require("../models/hostCompany/Workspace");
+const WorkspaceMember = require("../models/hostCompany/WorkspaceMember");
+const PlanPaymentLink = require("../models/PlanPaymentLink");
 const {
   activatePaidPlanForCompany,
   buildCompanyWorkspaceMatch,
   buildPaidPlanModuleIds,
+  startDuePeriods,
 } = require("./planActivationService");
 
 test("Custom activation uses the paid selection and drops stale pre-downgrade add-ons", () => {
@@ -56,6 +59,7 @@ test("paid Custom activation updates every matched unit with lifecycle and selec
   const originalUpdateOne = Workspace.updateOne;
   const updates = [];
 
+  t.mock.method(WorkspaceMember, "find", () => ({ select: () => ({ lean: async () => [] }) }));
   Workspace.find = () => ({
     select: async () => [
       {
@@ -111,4 +115,43 @@ test("paid Custom activation updates every matched unit with lifecycle and selec
     assert.equal(update.$set.planExpiryDate, periodEnd);
     assert.equal(update.$set.planStartDate, periodStart);
   }
+});
+
+test("an early renewal keeps the current start date and still extends the plan", async (t) => {
+  const day = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000);
+  const units = [{ _id: "running", planStartDate: day(-20) }, { _id: "no-date", planStartDate: null }];
+  const saved = {};
+  t.mock.method(WorkspaceMember, "find", () => ({ select: () => ({ lean: async () => [] }) }));
+  t.mock.method(Workspace, "find", () => ({ select: async () => units }));
+  t.mock.method(Workspace, "updateOne", async ({ _id }, { $set }) => { saved[_id] = $set; });
+  const paidAt = new Date();
+  const renew = (periodStart, periodEnd) =>
+    activatePaidPlanForCompany({ companyId: "C1", plan: "professional", paidAt, periodStart, periodEnd });
+
+  const early = { start: day(10), end: day(40) };
+  await renew(early.start, early.end);
+  assert.equal(saved.running.planStartDate, units[0].planStartDate);
+  assert.equal(saved.running.planExpiryDate, early.end);
+  assert.equal(saved["no-date"].planStartDate, paidAt);
+
+  const due = day(-0.01);
+  await renew(due, day(30));
+  assert.equal(saved.running.planStartDate, due);
+});
+
+test("the start date moves once the renewed period begins, and only forward", async (t) => {
+  const now = new Date("2027-01-06T07:00:00.000Z");
+  const periodStart = new Date("2027-01-06T06:30:25.997Z");
+  t.mock.method(PlanPaymentLink, "find", (query) => {
+    assert.equal(query.periodStart.$lte, now);
+    return { select: () => ({ lean: async () => [{ companyId: "C1", periodStart }] }) };
+  });
+  const calls = [];
+  t.mock.method(Workspace, "updateMany", async (filter, update) => calls.push({ filter, update }));
+
+  await startDuePeriods(now);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].filter.$or[0].companyId.$regex.test("C1"));
+  assert.deepEqual(calls[0].filter.planStartDate, { $lt: periodStart });
+  assert.deepEqual(calls[0].update, { $set: { planStartDate: periodStart } });
 });

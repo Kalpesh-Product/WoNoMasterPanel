@@ -22,12 +22,17 @@ const {
   getProfessionalAnnualPlanPriceUsd,
   getBasicPlanPriceUsd,
   getBasicAnnualPlanPriceUsd,
+  getOrCreatePlanPricingSettings,
+  listModulePricing,
+  buildCustomPlanPricingBreakdownFromRows,
 } = require("../services/modulePricingService");
 const {
   getDefaultEnabledModuleIdsForWorkspace,
-  getDefaultEnabledModuleIdsForPlan,
+  getUnlockedModuleGroups,
 } = require("../config/hostWorkspaceModuleCatalog");
 const { activatePaidPlanForCompany } = require("../services/planActivationService");
+const { buildPlanTimeline } = require("../services/planHistoryService");
+const { restoreTeamAccess } = require("../services/planExpiryService");
 
 const PLAN_LABELS = { basic: "Basic Plan", professional: "Professional Plan", custom: "Custom Plan" };
 const PLAN_RANK = { basic: 0, professional: 1, custom: 2 };
@@ -138,6 +143,27 @@ const computeProjectedPeriod = (currentExpiryDate, billingCycle = "monthly") => 
   return { start, end };
 };
 
+// What this plan costs right now. monthly → the monthly rate once. annual →
+// the annual total (professionalAnnualPlanPriceUsd is the FULL yearly price,
+// e.g. $1,999/yr charged once for a single 12-month cycle) or the custom
+// yearly total.
+const getPlanAmountUsd = ({
+  plan,
+  cycle,
+  customModuleIds = [],
+  customPriceOverrides = {},
+  customOverallDiscountUsd = 0,
+}) => {
+  const isAnnual = cycle === "annual";
+  if (plan === "professional") {
+    return isAnnual ? getProfessionalAnnualPlanPriceUsd() : getProfessionalPlanPriceUsd();
+  }
+  if (plan === "basic") {
+    return isAnnual ? getBasicAnnualPlanPriceUsd() : getBasicPlanPriceUsd();
+  }
+  return computeCustomPlanPrice(customModuleIds, cycle, customPriceOverrides, customOverallDiscountUsd);
+};
+
 // Shared by the signup-lead "Send Payment Link" action and the
 // already-onboarded-workspace upgrade/renewal flow. Basic only calls this
 // while staff have set a real Basic price above $0 — while it's $0, Basic
@@ -170,19 +196,13 @@ const createAndSendPlanPaymentLink = async ({
     normalizedPlan === "custom"
       ? await getCustomPlanPricingBreakdown(customModuleIds, customPriceOverrides, customOverallDiscountUsd)
       : null;
-  // monthly → the monthly rate once. annual → the annual total
-  // (professionalAnnualPlanPriceUsd is the FULL yearly price, e.g. $1,999/yr
-  // charged once for a single 12-month cycle) or the custom yearly total.
-  const amount =
-    normalizedPlan === "professional"
-      ? cycle === "annual"
-        ? await getProfessionalAnnualPlanPriceUsd()
-        : await getProfessionalPlanPriceUsd()
-      : normalizedPlan === "basic"
-        ? cycle === "annual"
-          ? await getBasicAnnualPlanPriceUsd()
-          : await getBasicPlanPriceUsd()
-        : await computeCustomPlanPrice(customModuleIds, cycle, customPriceOverrides, customOverallDiscountUsd);
+  const amount = await getPlanAmountUsd({
+    plan: normalizedPlan,
+    cycle,
+    customModuleIds,
+    customPriceOverrides,
+    customOverallDiscountUsd,
+  });
 
   const { start: projectedStart, end: projectedEnd } = computeProjectedPeriod(
     workspace?.planExpiryDate,
@@ -353,12 +373,25 @@ const sendPlanPaymentLink = async (req, res, next) => {
       billingCycle: cycle,
       status: "pending",
     }).sort({ createdAt: -1 });
-    const existingPending = pendingCandidates.find((link) =>
-      normalizedPlan === "custom"
-        ? sameIdList(link.customModuleIds, resolvedCustomModuleIds) &&
-          samePriceOverrides(link.customPriceOverrides, resolvedCustomPriceOverrides) &&
-          Number(link.customOverallDiscountUsd || 0) === resolvedCustomOverallDiscountUsd
-        : true,
+    // Never reuse a link minted before a price change: the host was just shown
+    // the current amount.
+    const currentAmount = await getPlanAmountUsd({
+      plan: normalizedPlan,
+      cycle,
+      customModuleIds: resolvedCustomModuleIds,
+      customPriceOverrides: resolvedCustomPriceOverrides,
+      customOverallDiscountUsd: resolvedCustomOverallDiscountUsd,
+    });
+    // An abandoned free-trial checkout is also a pending row, but it has no
+    // payment link to send the host to.
+    const payableCandidates = pendingCandidates.filter((link) => link.stripePaymentLinkUrl);
+    const existingPending = payableCandidates.find(
+      (link) =>
+        link.amount === currentAmount &&
+        (normalizedPlan !== "custom" ||
+          (sameIdList(link.customModuleIds, resolvedCustomModuleIds) &&
+            samePriceOverrides(link.customPriceOverrides, resolvedCustomPriceOverrides) &&
+            Number(link.customOverallDiscountUsd || 0) === resolvedCustomOverallDiscountUsd)),
     );
 
     let paymentLinkUrl;
@@ -401,6 +434,24 @@ const sendPlanPaymentLink = async (req, res, next) => {
         billingCycle: cycle,
       }));
     }
+
+    // Close the links still asking for an old price, so an earlier email can't
+    // be used to pay it.
+    await Promise.all(
+      payableCandidates
+        .filter(
+          (link) =>
+            link.amount !== currentAmount &&
+            (normalizedPlan !== "custom" || sameIdList(link.customModuleIds, resolvedCustomModuleIds)),
+        )
+        .map((link) =>
+          stripe.paymentLinks
+            .update(link.stripePaymentLinkId, { active: false })
+            .catch((error) =>
+              console.error(`Could not close old payment link ${link.stripePaymentLinkId}:`, error.message),
+            ),
+        ),
+    );
 
     lead.requestedPlan = normalizedPlan;
     lead.billingCycle = cycle;
@@ -513,7 +564,8 @@ const getLeadCustomSelections = async (req, res, next) => {
 // for the Signup Leads / Upgrade Plan tables' Payment Status columns.
 const getPlanPaymentStatuses = async (req, res, next) => {
   try {
-    const links = await PlanPaymentLink.find()
+    // Free days are not a payment.
+    const links = await PlanPaymentLink.find({ changeType: { $ne: "free_days" } })
       .sort({ createdAt: -1 })
       .select("companyId status amount currency plan billingCycle paidAt createdAt hostedInvoiceUrl invoicePdfUrl")
       .lean();
@@ -546,15 +598,59 @@ const getPlanPaymentStatuses = async (req, res, next) => {
 const getHostCompanyPlanHistory = async (req, res, next) => {
   try {
     const { companyId } = req.params;
-    const history = await PlanPaymentLink.find({ companyId })
-      .sort({ createdAt: -1 })
-      .select(
-        "plan previousPlan changeType customModuleIds billingCycle amount currency status paidAt periodStart periodEnd hostedInvoiceUrl invoicePdfUrl createdAt",
-      )
-      .lean();
-    return res.status(200).json({ history });
+    const [history, lead, workspace] = await Promise.all([
+      PlanPaymentLink.find({ companyId })
+        .sort({ createdAt: -1 })
+        .select(
+          "plan previousPlan changeType customModuleIds billingCycle amount currency status paidAt periodStart periodEnd hostedInvoiceUrl invoicePdfUrl createdAt",
+        )
+        .lean(),
+      HostLeadCompany.findOne({ companyId })
+        .select("planEvents trialStartAt trialEndAt bonusTrialOffer createdAt")
+        .lean(),
+      Workspace.findOne({ companyId, isDeleted: { $ne: true } })
+        .sort({ createdAt: 1 })
+        .select("planExpiryDate createdAt")
+        .lean(),
+    ]);
+    return res
+      .status(200)
+      .json({ history, timeline: buildPlanTimeline({ lead, workspace, links: history }) });
   } catch (error) {
     next(error);
+  }
+};
+
+// The plan and modules the company had before this payment, for the success
+// screen. The first write wins: a retry would compare the new plan with itself.
+// Display only, so a failure never blocks activating a paid plan.
+const recordPlanChange = async (link, paidCustomModuleIds) => {
+  if (!link.workspaceId || link.planChange) return;
+  try {
+    const workspace = await Workspace.findById(link.workspaceId)
+      .select("selectedPlan customPlanModuleIds businessTypes")
+      .lean();
+    if (!workspace) return;
+    const fromPlan = workspace.selectedPlan || "basic";
+    await PlanPaymentLink.updateOne(
+      { _id: link._id, planChange: null },
+      {
+        $set: {
+          planChange: {
+            fromPlan,
+            unlockedModuleGroups: getUnlockedModuleGroups({
+              fromPlan,
+              fromCustomModuleIds: workspace.customPlanModuleIds || [],
+              plan: link.plan,
+              customModuleIds: paidCustomModuleIds,
+              businessTypes: workspace.businessTypes,
+            }),
+          },
+        },
+      },
+    );
+  } catch (error) {
+    console.error("Could not record what a plan payment changed:", error.message);
   }
 };
 
@@ -567,6 +663,7 @@ const applyPaidPlanToWorkspace = async (link) => {
     link.plan === "custom"
       ? await expandCustomPlanModuleIds(link.customModuleIds || [])
       : [];
+  await recordPlanChange(link, paidCustomModuleIds);
   // A plan is company/account-level, not unit-level. Resolve every current
   // non-deleted workspace at confirmation time so linked or disabled units
   // cannot remain on the previous plan. workspaceId is still included as a
@@ -592,6 +689,12 @@ const applyPaidPlanToWorkspace = async (link) => {
   // when the Workspace is actually created and initializes the same
   // lifecycle fields at that point.
 
+  // Its old card subscription is over. Left in place, the id would make the
+  // downgrade job treat this company as auto-renewing forever.
+  await HostLeadCompany.updateOne(
+    { companyId: link.companyId, subscriptionStatus: "canceled" },
+    { $set: { stripeSubscriptionId: "" } },
+  );
   await HostLeadCompany.updateOne(
     { companyId: link.companyId },
     {
@@ -648,6 +751,7 @@ const getPublicTrialCheckoutStatus = async (req, res, next) => {
       companyName: link.companyName || "",
       trialEndAt: link.periodEnd,
       hostedInvoiceUrl: link.hostedInvoiceUrl || null,
+      unlockedModuleGroups: link.planChange?.unlockedModuleGroups || [],
     });
   } catch (error) {
     next(error);
@@ -727,6 +831,8 @@ const getPublicPlanPaymentStatus = async (req, res, next) => {
       // false for a first-time payer whose account doesn't exist yet — they
       // wait for the invite email rather than heading to login.
       hasWorkspace: Boolean(link.workspaceId),
+      fromPlan: link.planChange?.fromPlan || link.previousPlan || "basic",
+      unlockedModuleGroups: (confirmed && link.planChange?.unlockedModuleGroups) || [],
       email: maskedEmail,
     });
   } catch (error) {
@@ -857,6 +963,90 @@ const getHostPanelPlanInvoices = async (req, res, next) => {
   }
 };
 
+// POST /api/hostpanel/plan/:companyId/renewal-quote  { extraModuleIds? }
+// What renewing this company's Custom plan costs: the modules it has now, the
+// ones it can still add (each with the extra it adds per month), and the total
+// for the current pick. `customModuleIds` is what the client then sends to
+// /plan-payments/send, which prices it the same way.
+const getHostPanelRenewalQuote = async (req, res, next) => {
+  try {
+    const { companyId } = req.params;
+    const requestedExtraIds = Array.isArray(req.body?.extraModuleIds)
+      ? req.body.extraModuleIds.map(String)
+      : [];
+    const [workspace, lead, settings, pricingRows] = await Promise.all([
+      Workspace.findOne({ companyId, isDeleted: { $ne: true } })
+        .sort({ createdAt: 1 })
+        .select("businessTypes customPlanModuleIds")
+        .lean(),
+      HostLeadCompany.findOne({ companyId }).lean(),
+      getOrCreatePlanPricingSettings(),
+      listModulePricing(),
+    ]);
+    if (!workspace) return res.status(404).json({ message: "Company not found" });
+
+    // The workspace holds what was paid for. The lead's list can already hold
+    // extras from a payment link nobody paid.
+    const currentIds = workspace.customPlanModuleIds?.length
+      ? workspace.customPlanModuleIds
+      : lead?.customPlanModuleIds || [];
+    const priceOverrides = normalizePriceOverrides(lead?.customPlanModulePriceOverrides);
+    const overallDiscountUsd = Number(lead?.customPlanOverallDiscountUsd) || 0;
+    const quote = (moduleIds) =>
+      buildCustomPlanPricingBreakdownFromRows({
+        moduleIds,
+        settings,
+        pricingRows,
+        priceOverrides,
+        overallDiscountUsd,
+      });
+
+    const current = quote(currentIds);
+    const ownedIds = new Set([
+      ...currentIds,
+      ...current.lineItems.flatMap((item) => [item.itemId, ...item.includesModuleIds]),
+      ...getDefaultEnabledModuleIdsForWorkspace("custom", workspace.businessTypes),
+    ]);
+    const isOwned = (row) =>
+      ownedIds.has(row.itemId) ||
+      (row.includesModuleIds?.length > 0 && row.includesModuleIds.every((id) => ownedIds.has(id)));
+    const availableModules = pricingRows
+      .filter((row) => !isOwned(row))
+      .map((row) => ({
+        itemId: row.itemId,
+        itemType: row.itemType,
+        label: row.label || row.itemId,
+        includesModuleIds: row.includesModuleIds || [],
+        addedMonthlyPriceUsd:
+          Math.round(
+            (quote([...currentIds, row.itemId]).totalMonthlyPriceUsd - current.totalMonthlyPriceUsd) * 100,
+          ) / 100,
+      }));
+
+    const availableIds = new Set(availableModules.map((row) => row.itemId));
+    const customModuleIds = await expandCustomPlanModuleIds([
+      ...currentIds,
+      ...requestedExtraIds.filter((id) => availableIds.has(id)),
+    ]);
+    const [monthlyTotalUsd, annualTotalUsd] = await Promise.all(
+      ["monthly", "annual"].map((cycle) =>
+        computeCustomPlanPrice(customModuleIds, cycle, priceOverrides, overallDiscountUsd),
+      ),
+    );
+
+    return res.status(200).json({
+      currentModules: current.lineItems.map(({ itemId, label }) => ({ itemId, label })),
+      currentMonthlyUsd: current.totalMonthlyPriceUsd,
+      availableModules,
+      customModuleIds,
+      monthlyTotalUsd,
+      annualTotalUsd,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Webhook counterpart to startTrialCheckout (hostCompanyControllers.js) —
 // called once Stripe confirms the subscription-mode Checkout Session
 // completed (card captured, trial started). Does the exact same
@@ -899,7 +1089,8 @@ const handleTrialSubscriptionCheckoutCompleted = async (session) => {
   }
   await leadCompany.save();
 
-  const workspaces = await Workspace.find({ companyId }).select("_id businessTypes");
+  const workspaces = await Workspace.find({ companyId }).select("_id isActive businessTypes");
+  await restoreTeamAccess(workspaces, "professional");
   await Promise.all(
     workspaces.map((workspace) =>
       Workspace.updateOne(
@@ -950,6 +1141,14 @@ const handleTrialSubscriptionCheckoutCompleted = async (session) => {
       companyName: leadCompany.companyName,
       plan: "professional",
       changeType: "initial",
+      planChange: {
+        fromPlan: "basic",
+        unlockedModuleGroups: getUnlockedModuleGroups({
+          fromPlan: "basic",
+          plan: "professional",
+          businessTypes: workspaces[0]?.businessTypes,
+        }),
+      },
       billingCycle: "monthly",
       amount: 0,
       currency: "usd",
@@ -1008,6 +1207,9 @@ const handleTrialSubscriptionCheckoutCompleted = async (session) => {
 const handleSubscriptionInvoicePaid = async (invoice, options = {}) => {
   const subscriptionId = resolveInvoiceSubscriptionId(invoice);
   if (!subscriptionId) return;
+  // The $0 invoice Stripe raises when claimBonusTrial postpones the next charge
+  // is not a payment.
+  if (invoice.billing_reason === "subscription_update" && !invoice.amount_paid) return;
 
   const leadCompany = await HostLeadCompany.findOne({ stripeSubscriptionId: subscriptionId });
   if (!leadCompany) return;
@@ -1117,44 +1319,29 @@ const handleSubscriptionInvoicePaid = async (invoice, options = {}) => {
 
 // customer.subscription.deleted — Stripe's authoritative "this is truly
 // over" signal (after the host canceled, or after Stripe exhausted its own
-// retries on a failed payment). Downgrades immediately rather than waiting
-// for the next planExpiryDowngrade.js cron run — that cron only acts as a
-// same-day-or-less safety net for a card-backed company now (see its
-// past_due gate), this webhook is the primary path.
+// retries on a failed payment). The plan keeps running to its expiry date plus
+// the grace days; dropping the subscription id is what lets
+// planExpiryDowngrade.js take over from Stripe then.
 const handleSubscriptionCanceled = async (subscription) => {
   const leadCompany = await HostLeadCompany.findOneAndUpdate(
     { stripeSubscriptionId: subscription.id },
-    { $set: { subscriptionStatus: "canceled", isTrialActive: false } },
+    { $set: { subscriptionStatus: "canceled", stripeSubscriptionId: "" } },
     { new: true },
   );
   if (!leadCompany) return;
 
-  const basicDefaultIds = getDefaultEnabledModuleIdsForPlan("basic");
-  const workspaces = await Workspace.find({ companyId: leadCompany.companyId });
-  for (const workspace of workspaces) {
-    await Workspace.updateOne(
-      { _id: workspace._id },
-      {
-        $set: {
-          selectedPlan: "basic",
-          planStatus: "expired_downgraded",
-          enabledModuleIds: basicDefaultIds,
-          preDowngradeEnabledModuleIds: workspace.enabledModuleIds || [],
-          isTrialing: false,
-        },
-      },
-    );
-  }
-
+  const workspace = await resolveWorkspaceForCompany({
+    companyId: leadCompany.companyId,
+    companyName: leadCompany.companyName,
+  });
+  const accessUntil = workspace?.planExpiryDate;
   await sendMail({
     to: leadCompany.pocEmail,
     ...buildSubscriptionCanceledEmail({
       customerName: leadCompany.pocName,
       companyName: leadCompany.companyName,
       planLabel: PLAN_LABELS.professional,
-      // Already downgraded above, so there's no future access date to
-      // promise — omitting this drops that sentence from the email.
-      accessUntil: null,
+      accessUntil: accessUntil > new Date() ? accessUntil : null,
     }),
   });
 };
@@ -1188,7 +1375,13 @@ const handleSubscriptionUpdated = async (subscription, previousAttributes = {}) 
   const isNowScheduledToCancel = Boolean(subscription.cancel_at_period_end || subscription.cancel_at);
 
   if (isNowScheduledToCancel) {
-    await HostLeadCompany.updateOne({ _id: leadCompany._id }, { $set: { subscriptionStatus: "canceling" } });
+    await HostLeadCompany.updateOne(
+      { _id: leadCompany._id },
+      {
+        $set: { subscriptionStatus: "canceling" },
+        $push: { planEvents: { type: "renewal_canceled", plan: "professional" } },
+      },
+    );
     const workspace = await resolveWorkspaceForCompany({
       companyId: leadCompany.companyId,
       companyName: leadCompany.companyName,
@@ -1308,6 +1501,7 @@ module.exports = {
   handlePlanPaymentWebhookEvent,
   resolveWorkspaceForCompany,
   getHostPanelPlanInvoices,
+  getHostPanelRenewalQuote,
   resolveHostPanelFrontendUrl,
   handleTrialSubscriptionCheckoutCompleted,
   handleSubscriptionInvoicePaid,

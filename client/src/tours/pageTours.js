@@ -2883,7 +2883,7 @@ const PAGE_TOURS = [
   },
   {
     id: "host-companies",
-    version: 2,
+    version: 3,
     title: "Host Companies",
     description:
       "The registered Host Panel companies. Open one to manage its plan, units, module access, listings and website.",
@@ -2895,7 +2895,7 @@ const PAGE_TOURS = [
         selector: '[data-tour="host-companies-stats"]',
         title: "Quick stats",
         description:
-          "Total Companies, and how many are currently Active or Inactive.",
+          "How many companies are on a paid plan, on trial, ending within 7 days or expired.",
         side: "bottom",
       },
       {
@@ -2907,7 +2907,7 @@ const PAGE_TOURS = [
         selector: '[data-tour="host-companies-table"]',
         title: "The full list",
         description:
-          "Every registered company with its vertical, location, registration state and subscription.",
+          "Every registered company with its vertical, location, access and subscription.",
         side: "top",
       },
       {
@@ -2918,10 +2918,10 @@ const PAGE_TOURS = [
         side: "bottom",
       },
       {
-        selector: '[data-tour="host-companies-registration-column"]',
-        title: "Registration",
+        selector: '[data-tour="host-companies-access-column"]',
+        title: "Access",
         description:
-          "Whether the company is Active or Inactive. Toggle it from the row menu, not here directly.",
+          "Whether the company's users can log in to the Host Panel. Change it from the row actions, not here directly.",
         side: "bottom",
       },
       {
@@ -2940,10 +2940,10 @@ const PAGE_TOURS = [
         side: "left",
       },
       {
-        selector: '[data-tour="host-companies-row-menu"]',
+        selector: '[data-tour="host-companies-row-actions"]',
         title: "More actions",
         description:
-          "Mark the company Active or Inactive, or edit its registration details.",
+          "Edit the company's registration details, see its full plan history, give it free extra days on its plan, or disable and enable Host Panel access for all its users.",
         side: "left",
       },
     ],

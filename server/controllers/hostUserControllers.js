@@ -13,6 +13,10 @@ const {
   handleVerificationPaymentWebhookEvent,
 } = require("./companyVerificationPaymentsControllers");
 const {
+  isVerificationAutopayEvent,
+  handleVerificationAutopayEvent,
+} = require("./verificationAutopayControllers");
+const {
   handlePlanPaymentWebhookEvent,
   handleTrialSubscriptionCheckoutCompleted,
   handleSubscriptionInvoicePaid,
@@ -4420,6 +4424,19 @@ const handleStripeWebhook = async (req, res) => {
     return res.status(400).send(`Webhook Error: ${error.message}`);
   }
 
+  // Badge subscriptions are handled here and nowhere else: everything below
+  // that deals with subscriptions is about the Professional plan.
+  if (isVerificationAutopayEvent(event)) {
+    try {
+      await handleVerificationAutopayEvent(event);
+      return res.json({ received: true });
+    } catch (error) {
+      console.error(`Failed to process badge auto-pay ${event.type}:`, error);
+      // Non-2xx, so Stripe sends it again: the card may already be charged.
+      return res.status(500).json({ received: false });
+    }
+  }
+
   if (event.type === "checkout.session.completed") {
     const session = event.data.object;
 
@@ -4602,7 +4619,13 @@ const handleStripeWebhook = async (req, res) => {
                 });
               }
             } else {
-              await handleVerificationPaymentWebhookEvent(session);
+              try {
+                await handleVerificationPaymentWebhookEvent(session);
+              } catch (error) {
+                console.error("Failed to apply badge payment:", error);
+                // Paid but not applied: a non-2xx makes Stripe send it again.
+                return res.status(500).json({ received: false });
+              }
             }
           }
         }

@@ -65,6 +65,12 @@ const hostLeadCompanySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // HostPanel reads this on login, token refresh and every request: true
+    // blocks every user of the company, tenant employees included.
+    isAccessDisabled: {
+      type: Boolean,
+      default: false,
+    },
     status: {
       type: String,
       trim: true,
@@ -189,6 +195,23 @@ const hostLeadCompanySchema = new mongoose.Schema(
       setByEmail: { type: String, trim: true, default: "" },
       claimedAt: { type: Date, default: null },
     },
+    // Plan changes that no payment records: trials without a card, free days,
+    // the drop to Basic. services/planHistoryService.js merges them with
+    // PlanPaymentLink into the timeline staff see. `plan` is the plan the event
+    // is about, so for moved_to_basic it is the one that was lost.
+    planEvents: [
+      {
+        _id: false,
+        type: { type: String, required: true },
+        plan: { type: String, default: null },
+        at: { type: Date, default: Date.now },
+        periodStart: { type: Date, default: null },
+        periodEnd: { type: Date, default: null },
+        days: { type: Number, default: null },
+        invoiceUrl: { type: String, default: null },
+        byEmail: { type: String, trim: true, default: "" },
+      },
+    ],
     // Set the moment invite becomes eligible: at lead-approval time for
     // Basic (no payment required), at plan-payment-webhook time for
     // Professional/Custom. The invite gate checks THIS, not paymentStatus

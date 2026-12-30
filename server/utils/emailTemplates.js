@@ -560,7 +560,7 @@ const buildVerificationTrialEndingEmail = ({
     heroSubtitle: `<span style="font-weight:700;color:#123a75;">Ends ${expiresOnLabel}</span><br/>Renew to keep your verified badge.`,
     greetingHtml: `
         <p style="margin:0 0 4px;">Hello ${customerName},</p>
-        <p class="email-text" style="margin:0;">The free verified badge for <b class="email-heading">${companyName}</b> ends on <b class="email-heading">${expiresOnLabel}</b> (${daysLeft} day${daysLeft === 1 ? "" : "s"} left). Renew for 1 month or 1 year to keep it live on your listings without a break.</p>
+        <p class="email-text" style="margin:0;">The free verified badge for <b class="email-heading">${companyName}</b> ends on <b class="email-heading">${expiresOnLabel}</b> (${daysLeft} day${daysLeft === 1 ? "" : "s"} left). Turn on auto-pay to keep it live on your listings without a break: you pay $0 today and the first charge comes only when the free period ends. You can also pay by hand for 1 month or 1 year.</p>
       `,
     detailsTitle: "Your Verified Badge",
     detailRows: [
@@ -570,7 +570,7 @@ const buildVerificationTrialEndingEmail = ({
       ["Ends", expiresOnLabel],
     ],
     bodyHtml: buildTwoCtaBodyHtml([
-      { href: `${manageUrl}&action=renew`, label: "Renew Now" },
+      { href: `${manageUrl}&action=renew`, label: "Turn On Auto-pay" },
       { href: manageUrl, label: "View Details" },
     ]),
   }),
@@ -593,6 +593,90 @@ const buildVerificationExpiredEmail = ({ customerName, companyName, manageUrl })
     ]),
   }),
 });
+
+// Everything a host hears about the verified badge's auto-pay.
+const VERIFICATION_AUTOPAY_COPY = {
+  on: {
+    subject: "Auto-pay Is On for Your Verified Badge",
+    lead: "Your badge will renew by itself",
+    body: ({ company, price, every, charge }) =>
+      `Auto-pay is on for ${company}'s verified badge. We'll charge ${price}${charge ? ` on ${charge}` : ""}, then every ${every} until you cancel.`,
+  },
+  upcoming: {
+    subject: "Your Verified Badge Renews Soon",
+    lead: "No action needed",
+    body: ({ company, price, charge }) =>
+      `${company}'s verified badge renews by itself. We'll charge ${price} to your card on ${charge}. If you'd rather not continue, cancel auto-pay before then.`,
+  },
+  failed: {
+    subject: "Action Needed: Your Verified Badge Payment Failed",
+    lead: "We couldn't charge your card",
+    body: ({ company, price, charge }) =>
+      `We tried to charge ${price} for ${company}'s verified badge, but the payment didn't go through.${charge ? ` We'll try again on ${charge}.` : ""} Please update your card so the badge stays on your listings.`,
+  },
+  canceling: {
+    subject: "Your Verified Badge Auto-pay Is Cancelled",
+    lead: "Your card won't be charged again",
+    body: ({ company, ends }) =>
+      `Auto-pay for ${company}'s verified badge is cancelled.${ends ? ` The badge stays on your listings until ${ends}.` : ""} You can turn auto-pay back on anytime.`,
+  },
+  resumed: {
+    subject: "Your Verified Badge Auto-pay Is Back On",
+    lead: "Your badge will keep renewing",
+    body: ({ company, price, charge }) =>
+      `Auto-pay for ${company}'s verified badge is back on. The next charge is ${price}${charge ? ` on ${charge}` : ""}.`,
+  },
+  stopped: {
+    subject: "Your Verified Badge Auto-pay Has Stopped",
+    lead: "Your card won't be charged again",
+    body: ({ company, ends }) =>
+      `Auto-pay for ${company}'s verified badge has stopped.${ends ? ` The badge stays on your listings until ${ends}.` : ""} To keep the badge, turn auto-pay on again or pay by hand.`,
+  },
+};
+
+const buildVerificationAutopayEmail = ({
+  type,
+  customerName,
+  companyName,
+  tier,
+  tierLabel,
+  amount,
+  chargeDate,
+  badgeEndsAt,
+  manageUrl,
+}) => {
+  const copy = VERIFICATION_AUTOPAY_COPY[type];
+  const bold = (text) => `<b class="email-heading">${text}</b>`;
+  const price = `$${Number(amount || 0).toFixed(2)}`;
+  const endsLater = badgeEndsAt && new Date(badgeEndsAt) > new Date();
+  const chargeLabel = { failed: "Next Attempt" }[type] || "Next Charge";
+  return {
+    subject: copy.subject,
+    html: renderNotificationEmail({
+      heroTitle: copy.subject.replace("Action Needed: ", ""),
+      heroSubtitle: `<span style="font-weight:700;color:#123a75;">${copy.lead}</span>`,
+      greetingHtml: `
+        <p style="margin:0 0 4px;">Hello ${customerName},</p>
+        <p class="email-text" style="margin:0;">${copy.body({
+          company: bold(companyName),
+          price: bold(price),
+          every: tier === "1y" ? "year" : "month",
+          charge: chargeDate ? bold(formatLongDate(chargeDate)) : "",
+          ends: endsLater ? bold(formatLongDate(badgeEndsAt)) : "",
+        })}</p>
+      `,
+      detailsTitle: "Your Verified Badge",
+      detailRows: [
+        ["Company", companyName],
+        ["Plan", tierLabel],
+        ["Amount", `${price} USD`],
+        ...(chargeDate ? [[chargeLabel, formatLongDate(chargeDate)]] : []),
+        ...(endsLater ? [["Badge Ends", formatLongDate(badgeEndsAt)]] : []),
+      ],
+      ctaButton: { href: manageUrl, label: type === "failed" ? "Update Card" : "Manage Auto-pay" },
+    }),
+  };
+};
 
 // Host core-plan billing emails (Signup Leads / Upgrade Plan / Plan &
 // Billing). Same shell as the verification-payment emails above, copy
@@ -875,7 +959,7 @@ const buildPlanExpiryReminderEmail = ({
     heroSubtitle: `<span style="font-weight:700;color:#123a75;">Expiring ${formatLongDate(expiryDate)}</span><br/>Renew now to avoid losing access.`,
     greetingHtml: `
         <p style="margin:0 0 4px;">Hello ${customerName},</p>
-        <p class="email-text" style="margin:0;">Your <b class="email-heading">${planLabel}</b> for <b class="email-heading">${companyName}</b> expires on <b class="email-heading">${formatLongDate(expiryDate)}</b>. If it isn't renewed by then, your workspace will be downgraded to the Basic plan${modulesAtRisk.length ? ` and you'll lose access to: <b class="email-heading">${modulesAtRisk.join(", ")}</b>` : ""}. Your data is never deleted — renewing restores access immediately.</p>
+        <p class="email-text" style="margin:0;">Your <b class="email-heading">${planLabel}</b> for <b class="email-heading">${companyName}</b> expires on <b class="email-heading">${formatLongDate(expiryDate)}</b>. If it isn't renewed by then, your workspace moves to the Basic plan and only the founder can sign in${modulesAtRisk.length ? `, and you'll lose access to: <b class="email-heading">${modulesAtRisk.join(", ")}</b>` : ""}. Your data is never deleted — renewing restores access immediately.</p>
       `,
   }),
 });
@@ -893,7 +977,7 @@ const buildPlanDowngradedEmail = ({
     heroSubtitle: `<span style="font-weight:700;color:#123a75;">${companyName} is now on the Basic plan</span>`,
     greetingHtml: `
         <p style="margin:0 0 4px;">Hello ${customerName},</p>
-        <p class="email-text" style="margin:0;">Your ${previousPlanLabel} for <b class="email-heading">${companyName}</b> expired without renewal, so your workspace has been moved to the Basic plan${modulesLost.length ? ` and you've lost access to: <b class="email-heading">${modulesLost.join(", ")}</b>` : ""}. Nothing has been deleted — renew anytime to restore full access.</p>
+        <p class="email-text" style="margin:0;">Your ${previousPlanLabel} for <b class="email-heading">${companyName}</b> expired without renewal, so your workspace has been moved to the Basic plan${modulesLost.length ? ` and you've lost access to: <b class="email-heading">${modulesLost.join(", ")}</b>` : ""}. Only the founder can sign in for now. Nothing has been deleted — renew anytime to restore your modules and team access.</p>
       `,
   }),
 });
@@ -914,7 +998,7 @@ const buildTrialExpiryReminderEmail = ({
     heroSubtitle: `<span style="font-weight:700;color:#123a75;">Ends ${formatLongDate(expiryDate)}</span><br/>Renew now to keep everything you've set up.`,
     greetingHtml: `
         <p style="margin:0 0 4px;">Hello ${customerName},</p>
-        <p class="email-text" style="margin:0;">Your free trial of the Professional plan for <b class="email-heading">${companyName}</b> ends on <b class="email-heading">${formatLongDate(expiryDate)}</b>. If you don't renew by then, your workspace will move to the Basic plan${modulesAtRisk.length ? ` and you'll lose access to: <b class="email-heading">${modulesAtRisk.join(", ")}</b>` : ""}. Your data is never deleted — renewing restores full access immediately.</p>
+        <p class="email-text" style="margin:0;">Your free trial of the Professional plan for <b class="email-heading">${companyName}</b> ends on <b class="email-heading">${formatLongDate(expiryDate)}</b>. If you don't renew by then, your workspace moves to the Basic plan and only the founder can sign in${modulesAtRisk.length ? `, and you'll lose access to: <b class="email-heading">${modulesAtRisk.join(", ")}</b>` : ""}. Your data is never deleted — renewing restores full access immediately.</p>
       `,
   }),
 });
@@ -928,7 +1012,7 @@ const buildTrialEndedEmail = ({ customerName, companyName, modulesLost = [] }) =
     heroSubtitle: `<span style="font-weight:700;color:#123a75;">${companyName} is now on the Basic plan</span>`,
     greetingHtml: `
         <p style="margin:0 0 4px;">Hello ${customerName},</p>
-        <p class="email-text" style="margin:0;">Your free trial of the Professional plan for <b class="email-heading">${companyName}</b> has ended, so your workspace has moved to the Basic plan${modulesLost.length ? ` and you've lost access to: <b class="email-heading">${modulesLost.join(", ")}</b>` : ""}. Nothing has been deleted — upgrade anytime to restore full access.</p>
+        <p class="email-text" style="margin:0;">Your free trial of the Professional plan for <b class="email-heading">${companyName}</b> has ended, so your workspace has moved to the Basic plan${modulesLost.length ? ` and you've lost access to: <b class="email-heading">${modulesLost.join(", ")}</b>` : ""}. Only the founder can sign in for now. Nothing has been deleted — upgrade anytime to restore your modules and team access.</p>
       `,
   }),
 });
@@ -983,7 +1067,7 @@ const buildSubscriptionCanceledEmail = ({ customerName, companyName, planLabel, 
 });
 
 // Sent by the plan-expiry-reminder cron, 5 days before a CARD-BACKED
-// trial's planExpiryDate — distinct from buildTrialExpiryReminderEmail,
+// trial ends or paid plan renews (planExpiryDate) — distinct from buildTrialExpiryReminderEmail,
 // which says "renew now" and doesn't apply here: this subscription
 // auto-charges on its own, so the host doesn't need to do anything unless
 // they want to cancel first.
@@ -994,14 +1078,15 @@ const buildAutopayUpcomingChargeEmail = ({
   chargeDate,
   amount,
   billingPortalUrl,
+  isTrialing,
 }) => ({
-  subject: "Your WONO Free Trial Is Ending Soon",
+  subject: isTrialing ? "Your WONO Free Trial Is Ending Soon" : "Your WONO Plan Renews Soon",
   html: renderNotificationEmail({
-    heroTitle: "Your Free Trial Is Ending Soon",
+    heroTitle: isTrialing ? "Your Free Trial Is Ending Soon" : "Your Plan Renews Soon",
     heroSubtitle: `<span style="font-weight:700;color:#123a75;">Your card will be charged on ${formatLongDate(chargeDate)}</span>`,
     greetingHtml: `
         <p style="margin:0 0 4px;">Hello ${customerName},</p>
-        <p class="email-text" style="margin:0;">Your free trial of the ${planLabel} for <b class="email-heading">${companyName}</b> ends on <b class="email-heading">${formatLongDate(chargeDate)}</b>. We'll automatically charge your payment method then to continue your plan — no action needed. If you'd rather not continue, you can cancel anytime before that date.</p>
+        <p class="email-text" style="margin:0;">${isTrialing ? "Your free trial of the" : "Your"} ${planLabel} for <b class="email-heading">${companyName}</b> ${isTrialing ? "ends" : "renews"} on <b class="email-heading">${formatLongDate(chargeDate)}</b>. We'll automatically charge your payment method then to continue your plan — no action needed. If you'd rather not continue, you can cancel anytime before that date.</p>
       `,
     detailsTitle: "What Happens Next",
     detailRows: [
@@ -1066,6 +1151,7 @@ module.exports.buildVerificationConfirmationEmail =
 module.exports.buildVerificationRenewalReminderEmail =
   buildVerificationRenewalReminderEmail;
 module.exports.buildVerificationExpiredEmail = buildVerificationExpiredEmail;
+module.exports.buildVerificationAutopayEmail = buildVerificationAutopayEmail;
 module.exports.buildVerificationTrialEndingEmail = buildVerificationTrialEndingEmail;
 module.exports.buildPlanPaymentEmail = buildPlanPaymentEmail;
 module.exports.buildPlanPaymentConfirmationEmail = buildPlanPaymentConfirmationEmail;

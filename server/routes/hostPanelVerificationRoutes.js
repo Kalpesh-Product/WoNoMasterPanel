@@ -13,7 +13,11 @@ const {
   updateHostPanelBadgeVisibility,
   getVerificationLeadHistory,
 } = require("../controllers/companyVerificationPaymentsControllers");
-const { getHostPanelPlanInvoices } = require("../controllers/planPaymentControllers");
+const {
+  startVerificationAutopay,
+  openVerificationAutopayPortal,
+} = require("../controllers/verificationAutopayControllers");
+const { getHostPanelPlanInvoices, getHostPanelRenewalQuote } = require("../controllers/planPaymentControllers");
 const {
   sendBookingPaymentLinkEmail,
   getBookingPaymentStatuses,
@@ -28,9 +32,12 @@ router.get("/nomad-companies/:companyId/listings", getNomadCompanyListingsForCla
 router.get("/verification-requests", getHostPanelVerificationStatus);
 router.post("/verification-requests", submitHostPanelVerificationRequest);
 router.post("/verification-requests/pay", payHostPanelVerification);
+router.post("/verification-requests/autopay", startVerificationAutopay);
+router.post("/verification-requests/autopay/portal", openVerificationAutopayPortal);
 router.patch("/verification-requests/badge-visibility", updateHostPanelBadgeVisibility);
 router.get("/verification-requests/:id/history", getVerificationLeadHistory);
 router.get("/plan/:companyId/invoices", getHostPanelPlanInvoices);
+router.post("/plan/:companyId/renewal-quote", getHostPanelRenewalQuote);
 router.post("/booking-payment-links", sendBookingPaymentLinkEmail);
 router.get("/booking-payment-links", getBookingPaymentStatuses);
 router.get("/booking-receipt", getBookingReceipt);

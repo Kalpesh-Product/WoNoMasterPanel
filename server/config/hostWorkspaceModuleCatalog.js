@@ -7,6 +7,10 @@
 // have analytics providers and aren't needed for this view.
 const PLAN_ORDER = ["basic", "professional", "custom"];
 
+// Days a host can still pay after planExpiryDate before the drop to Basic.
+// Internal only: no screen or email mentions these days.
+const PLAN_GRACE_DAYS = 3;
+
 const MODULE_GROUPS = [
   {
     sectionId: "common-modules",
@@ -381,6 +385,46 @@ const buildCatalogIndex = () => {
   return index;
 };
 
+// HostPanel names these differently from the catalog above (the first is not in
+// it at all).
+const HOST_PANEL_LABELS = {
+  "tenant-companies-sales": { label: "Tenant Companies", sectionLabel: "Sales Department" },
+  "room-booking": { label: "Co-living Room Booking", sectionLabel: "Common Modules" },
+  "finance-budget": { label: "Expenses & Budget", sectionLabel: "Finance Department" },
+};
+
+// Modules a plan change switches on, grouped by category in sidebar order, for
+// HostPanel's success screens. Empty for a renewal or a downgrade.
+const getUnlockedModuleGroups = ({
+  fromPlan,
+  fromCustomModuleIds = [],
+  plan,
+  customModuleIds = [],
+  businessTypes = [],
+}) => {
+  const idsFor = (planId, customIds) =>
+    normalizePlan(planId) === "basic"
+      ? [...BASIC_DEFAULT_IDS]
+      : [
+          ...PROFESSIONAL_DEFAULT_IDS,
+          ...getVerticalModuleIds(getWorkspaceVerticalKeys(businessTypes)),
+          ...(normalizePlan(planId) === "custom" ? customIds : []),
+        ];
+  const before = new Set(idsFor(fromPlan, fromCustomModuleIds));
+  const catalog = buildCatalogIndex();
+  const orderOf = (id) => catalog.get(id)?.order ?? catalog.get("sales-architecture").order;
+
+  const groups = new Map();
+  for (const id of [...new Set(idsFor(plan, customModuleIds))].sort((a, b) => orderOf(a) - orderOf(b))) {
+    // Ids without a label are permissions, not modules.
+    const entry = HOST_PANEL_LABELS[id] || catalog.get(id);
+    if (before.has(id) || !entry) continue;
+    if (!groups.has(entry.sectionLabel)) groups.set(entry.sectionLabel, []);
+    groups.get(entry.sectionLabel).push(entry.label);
+  }
+  return [...groups].map(([section, modules]) => ({ section, modules }));
+};
+
 // Real modules/departments staff can actually price as Custom-plan add-ons —
 // anything NOT already included free at Professional (PROFESSIONAL_DEFAULT_IDS)
 // — derived straight from MODULE_GROUPS instead of staff typing ids by hand
@@ -444,6 +488,7 @@ const getPriceableCatalog = () => {
 };
 
 module.exports = {
+  PLAN_GRACE_DAYS,
   MODULE_GROUPS,
   normalizePlan,
   getDefaultEnabledModuleIdsForPlan,
@@ -453,5 +498,6 @@ module.exports = {
   getEffectiveEnabledModuleIds,
   planAvailabilityFor,
   buildCatalogIndex,
+  getUnlockedModuleGroups,
   getPriceableCatalog,
 };

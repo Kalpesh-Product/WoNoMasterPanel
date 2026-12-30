@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const upload = require("../config/multerConfig");
 const verifyJwt = require("../middlewares/verifyJwt");
+const requireModuleAccess = require("../middlewares/requireModuleAccess");
 const { COUNTRY_TO_CONTINENT } = require("../utils/countryContinent");
 const { setLogAction, setLogModule } = require("../middlewares/logContext");
 const { getCompanyOverview } = require("../controllers/companyOverviewController");
@@ -26,6 +27,7 @@ const {
   uploadLogo,
   editCompany,
   getHostLeadCompanies,
+  updateHostCompanyAccess,
   sendUpgradePaymentLink,
   requestUpgradePlan,
   startTrial,
@@ -126,7 +128,14 @@ router.patch("/start-trial", startTrial);
 router.patch("/start-trial-checkout", startTrialCheckout);
 router.post("/billing-portal", createBillingPortalSession);
 router.get("/trial-companies", getTrialCompanies);
-router.patch("/trial-companies/:companyId/bonus-offer", setBonusTrialOffer);
+router.patch(
+  "/trial-companies/:companyId/bonus-offer",
+  verifyJwt,
+  requireModuleAccess("hostpanel.host-companies", "hostpanel.plan-pricing"),
+  setLogModule("Host Companies"),
+  setLogAction("host-free-days-offer", "Host Free Days Offer"),
+  setBonusTrialOffer,
+);
 router.patch("/trial-companies/:companyId/promo-retry", setPromoCodeRetryAllowed);
 router.patch("/claim-bonus-trial", claimBonusTrial);
 router.patch("/host-companies/:companyId/custom-plan-modules", updateRequestedPlanModules);
@@ -166,15 +175,24 @@ router.get("/destination-listings", getDestinationListings);
 router.patch("/destination-listings/:id", updateDestinationListingInfo);
 router.post("/destination-listings/bulk-import", uploadSpreadsheets.array("files", 30), bulkImportDestinationListings);
 router.get("/host-companies", getHostLeadCompanies);
+router.patch(
+  "/host-companies/:companyId/access",
+  verifyJwt,
+  requireModuleAccess("hostpanel.host-companies"),
+  setLogModule("Host Companies"),
+  setLogAction("host-company-access", "Host Company Access Update"),
+  updateHostCompanyAccess,
+);
 router.get("/host-companies/:companyId/invoices", getHostInvoices);
 router.patch("/host-companies/:companyId/invoices/:invoiceId/mark-paid", verifyJwt, markHostInvoiceAsPaid);
 router.post(
   "/transfer-nomad-listing",
+  verifyJwt,
   setLogModule("Nomad Listings"),
   transferNomadListing,
 );
 router.get("/host-companies/:companyId/nomad-link", getLinkedNomadCompanyMeta);
-router.get("/host-companies/:companyId/plan-history", getHostCompanyPlanHistory);
+router.get("/host-companies/:companyId/plan-history", verifyJwt, getHostCompanyPlanHistory);
 router.get("/companies/:companyId/nomad-source", getEffectiveNomadSourceForCompany);
 router.get("/companies-requests", getCompaniesListingRequests);
 router.post(

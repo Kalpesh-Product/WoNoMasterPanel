@@ -9,7 +9,6 @@ const {
   buildAutopayUpcomingChargeEmail,
 } = require("../utils/emailTemplates");
 const { getDefaultEnabledModuleIdsForPlan, buildCatalogIndex } = require("../config/hostWorkspaceModuleCatalog");
-const { getProfessionalPlanPriceUsd } = require("../services/modulePricingService");
 const { resolveHostPanelFrontendUrl } = require("../controllers/planPaymentControllers");
 
 const PLAN_LABELS = { professional: "Professional Plan", custom: "Custom Plan" };
@@ -45,13 +44,14 @@ schedule.scheduleJob({ rule: "0 6 * * *", tz: "UTC" }, async () => {
       planExpiryWarningSentAt: null,
     });
 
-    // Card-backed companies (started their trial through startTrialCheckout)
-    // auto-charge on their own — "renew now" is the wrong message for them.
+    // Companies with a live card subscription auto-charge on their own —
+    // "renew now" is the wrong message for them, unless it won't renew.
     // Keyed by companyId so each workspace below can check it cheaply.
     const cardBackedCompanyIds = new Set(
-      (await HostLeadCompany.find({ stripeCustomerId: { $ne: "" } }).select("companyId").lean()).map(
-        (c) => c.companyId,
-      ),
+      await HostLeadCompany.distinct("companyId", {
+        stripeSubscriptionId: { $nin: ["", null] },
+        subscriptionStatus: { $nin: ["past_due", "canceling", "canceled"] },
+      }),
     );
 
     for (const workspace of workspaces) {
@@ -62,6 +62,11 @@ schedule.scheduleJob({ rule: "0 6 * * *", tz: "UTC" }, async () => {
 
         let emailPayload;
         if (isCardBacked) {
+          // Existing subscriptions keep their signup price, so the amount comes
+          // from Stripe, not from today's plan price.
+          const nextInvoice = await stripe.invoices.createPreview({
+            subscription: lead.stripeSubscriptionId,
+          });
           let billingPortalUrl = null;
           try {
             const portalSession = await stripe.billingPortal.sessions.create({
@@ -77,7 +82,8 @@ schedule.scheduleJob({ rule: "0 6 * * *", tz: "UTC" }, async () => {
             companyName: workspace.businessName,
             planLabel: PLAN_LABELS[workspace.selectedPlan] || workspace.selectedPlan,
             chargeDate: workspace.planExpiryDate,
-            amount: await getProfessionalPlanPriceUsd(),
+            amount: nextInvoice.amount_due / 100,
+            isTrialing: workspace.isTrialing,
             billingPortalUrl,
           });
         } else {

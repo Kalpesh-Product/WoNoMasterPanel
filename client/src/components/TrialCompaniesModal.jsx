@@ -13,9 +13,9 @@ const formatDate = (value) => {
 
 // Every company that has ever started the Professional free trial — who's
 // currently on it, when it ends, and (per company) a staff-granted extra
-// trial window on top of the normal one-time trial. Turning that on shows a
-// claimable "bonus trial" offer on that company's own HostPanel dashboard;
-// it never applies itself.
+// free days on their plan. Turning that on shows a claimable offer on that
+// company's own HostPanel dashboard; it never applies itself. Host Companies
+// offers the same for every company.
 const TrialCompaniesModal = ({ open, onClose }) => {
   const axios = useAxiosPrivate();
   const queryClient = useQueryClient();
@@ -36,10 +36,10 @@ const TrialCompaniesModal = ({ open, onClose }) => {
       ).data,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["trial-companies"] });
-      toast.success("Bonus trial offer updated");
+      toast.success("Free days offer updated");
     },
     onError: (error) =>
-      toast.error(error?.response?.data?.message || "Failed to update the bonus trial offer"),
+      toast.error(error?.response?.data?.message || "Failed to update the free days offer"),
   });
 
   const promoRetryMutation = useMutation({
@@ -180,6 +180,7 @@ const TrialCompanyRow = ({
           <input
             type="number"
             min={1}
+            max={365}
             value={durationDays}
             onChange={(e) => setDurationDays(e.target.value)}
             className="w-16 px-2 py-1 border border-slate-200 rounded-lg text-[11px] font-pmedium text-right"

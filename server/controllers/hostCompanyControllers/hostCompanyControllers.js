@@ -29,9 +29,15 @@ const {
   getOrCreateSystemFreeTrialCoupon,
 } = require("../../services/modulePricingService");
 const { activatePaidPlanForCompany } = require("../../services/planActivationService");
+const {
+  restoreTeamAccess,
+  hasOpenEndedPlan,
+  buildFreeExtension,
+} = require("../../services/planExpiryService");
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 const { resolveHostPanelFrontendUrl } = require("../planPaymentControllers");
 const PlanPaymentLink = require("../../models/PlanPaymentLink");
+const { stopVerificationAutopay } = require("../verificationAutopayControllers");
 
 const serviceOptions = [
   {
@@ -1142,6 +1148,31 @@ const getHostLeadCompanies = async (req, res, next) => {
   }
 };
 
+const updateHostCompanyAccess = async (req, res, next) => {
+  try {
+    const { isAccessDisabled } = req.body || {};
+    if (typeof isAccessDisabled !== "boolean") {
+      return res.status(400).json({ message: "isAccessDisabled must be true/false" });
+    }
+
+    const company = await HostLeadCompany.findOneAndUpdate(
+      { companyId: req.params.companyId },
+      { isAccessDisabled },
+      { new: true },
+    ).lean();
+
+    if (!company) {
+      return res.status(404).json({ message: "Host company not found" });
+    }
+
+    return res.status(200).json({
+      message: `Host Panel access ${isAccessDisabled ? "disabled" : "enabled"} for ${company.companyName}`,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const sendUpgradePaymentLink = async (req, res, next) => {
   try {
     const { companyId, paymentLinkUrl } = req.body || {};
@@ -1297,13 +1328,23 @@ const startTrial = async (req, res, next) => {
     // trialing computes previousPlan as "basic" (computeChangeType treats it
     // as changeType "initial", i.e. a first-ever upgrade) instead of "renewal".
     leadCompany.plan = "professional";
+    leadCompany.planEvents.push({
+      type: "trial_started",
+      plan: "professional",
+      at: now,
+      periodStart: now,
+      periodEnd: trialEndAt,
+    });
     await leadCompany.save();
 
     // Computed per workspace, not once for the whole company — a company can
     // have multiple workspaces with different business verticals, each of
     // which unlocks different vertical modules (Cafe Management, etc.) on
     // top of the shared Professional-plan defaults.
-    const trialWorkspaces = await Workspace.find({ companyId: normalizedCompanyId }).select("_id businessTypes");
+    const trialWorkspaces = await Workspace.find({ companyId: normalizedCompanyId }).select(
+      "_id isActive businessTypes",
+    );
+    await restoreTeamAccess(trialWorkspaces, "professional");
     await Promise.all(
       trialWorkspaces.map((workspace) =>
         Workspace.updateOne(
@@ -1516,41 +1557,56 @@ const getTrialCompanies = async (req, res, next) => {
   }
 };
 
+const NO_END_DATE_MESSAGE = "This company's plan has no end date, so there is nothing to extend.";
+
 // PATCH /api/hosts/trial-companies/:companyId/bonus-offer  { active, durationDays }
-// Staff grants (or revokes) a one-off extra trial window for a SPECIFIC
-// company — separate from the normal one-time freeTrialEnabled/hasUsedTrial
-// flow above, so it still works after hasUsedTrial is already permanently
-// true. Turning it on only makes it show up as a claimable offer on that
-// company's own dashboard (see claimBonusTrial below) — it's never applied
-// automatically.
+// Staff gives (or takes back) free extra days for ANY host company, from Host
+// Companies or Plan Pricing. It only shows up as a banner the host can claim
+// (see claimBonusTrial below) — it's never applied automatically.
 const setBonusTrialOffer = async (req, res, next) => {
   try {
-    const { companyId } = req.params;
     const { active, durationDays } = req.body || {};
-    if (!companyId) return res.status(400).json({ message: "companyId is required" });
+    const companyId = String(req.params.companyId).trim();
+    const days = Number(durationDays);
 
-    const resolvedDurationDays = Number(durationDays);
-    if (active && (!Number.isFinite(resolvedDurationDays) || resolvedDurationDays <= 0)) {
-      return res.status(400).json({ message: "durationDays must be a positive number" });
+    if (active) {
+      if (!Number.isInteger(days) || days < 1 || days > 365) {
+        return res.status(400).json({ message: "Days must be a whole number from 1 to 365" });
+      }
+      const units = await Workspace.find({ companyId, isDeleted: { $ne: true } })
+        .select("selectedPlan planExpiryDate")
+        .lean();
+      if (hasOpenEndedPlan(units)) return res.status(409).json({ message: NO_END_DATE_MESSAGE });
     }
 
     const company = await HostLeadCompany.findOneAndUpdate(
-      { companyId: String(companyId).trim() },
+      { companyId },
       {
         $set: {
           "bonusTrialOffer.active": Boolean(active),
-          "bonusTrialOffer.durationDays": resolvedDurationDays > 0 ? resolvedDurationDays : 30,
           "bonusTrialOffer.setAt": new Date(),
-          "bonusTrialOffer.setByEmail": req.user?.email || "",
+          "bonusTrialOffer.setByEmail": req.userData?.email || "",
           // Re-activating clears any earlier claim so it can be claimed again.
-          ...(active ? { "bonusTrialOffer.claimedAt": null } : {}),
+          ...(active
+            ? { "bonusTrialOffer.durationDays": days, "bonusTrialOffer.claimedAt": null }
+            : {}),
+        },
+        $push: {
+          planEvents: {
+            type: active ? "free_days_offered" : "free_days_removed",
+            days: active ? days : null,
+            byEmail: req.userData?.email || "",
+          },
         },
       },
       { new: true },
     );
     if (!company) return res.status(404).json({ message: "Host lead company not found" });
 
-    return res.status(200).json({ message: "Bonus trial offer updated", company });
+    return res.status(200).json({
+      message: active ? `Offered ${days} free days to ${company.companyName}` : "Free days offer removed",
+      company,
+    });
   } catch (error) {
     next(error);
   }
@@ -1582,89 +1638,201 @@ const setPromoCodeRetryAllowed = async (req, res, next) => {
   }
 };
 
+// The $0 Stripe invoice for claimed free days, listed with the company's other
+// plan invoices. The days are already added by then, so a Stripe problem is
+// logged and never takes them away.
+const createFreeDaysInvoice = async ({ lead, workspaceId, plan, days, periodStart, periodEnd }) => {
+  try {
+    // Not saved on the lead: a customer id there means a card is on file.
+    let customer = lead.stripeCustomerId;
+    if (!customer) {
+      const previous = await PlanPaymentLink.findOne({
+        companyId: lead.companyId,
+        changeType: "free_days",
+      }).lean();
+      customer =
+        previous?.stripeCustomerId ||
+        (
+          await stripe.customers.create({
+            email: lead.pocEmail,
+            name: lead.companyName,
+            metadata: { companyId: lead.companyId },
+          })
+        ).id;
+    }
+
+    const draft = await stripe.invoices.create({
+      customer,
+      // Otherwise it takes the Stripe account's own currency.
+      currency: "usd",
+      auto_advance: false,
+      pending_invoice_items_behavior: "exclude",
+      metadata: { companyId: lead.companyId, type: "free_days" },
+    });
+    await stripe.invoiceItems.create({
+      customer,
+      invoice: draft.id,
+      amount: 0,
+      currency: "usd",
+      description: `${days} free day${days === 1 ? "" : "s"} of the ${
+        plan === "custom" ? "Custom" : "Professional"
+      } Plan from WoNo (${lead.companyName})`,
+      period: {
+        start: Math.floor(periodStart.getTime() / 1000),
+        end: Math.floor(periodEnd.getTime() / 1000),
+      },
+    });
+    // Nothing to collect, so Stripe marks it paid as soon as it is finalized.
+    const invoice = await stripe.invoices.finalizeInvoice(draft.id);
+
+    await PlanPaymentLink.create({
+      companyId: lead.companyId,
+      workspaceId,
+      leadId: lead._id,
+      leadName: lead.pocName,
+      leadEmail: lead.pocEmail,
+      companyName: lead.companyName,
+      plan,
+      previousPlan: plan,
+      changeType: "free_days",
+      amount: 0,
+      periodStart,
+      periodEnd,
+      stripeCustomerId: customer,
+      stripeInvoiceId: invoice.id,
+      invoicePdfUrl: invoice.invoice_pdf || null,
+      hostedInvoiceUrl: invoice.hosted_invoice_url || null,
+      status: "paid",
+      paidAt: new Date(),
+    });
+    return invoice.hosted_invoice_url || null;
+  } catch (error) {
+    console.error(`Free days invoice failed for company ${lead.companyId}:`, error.message);
+    return null;
+  }
+};
+
 // PATCH /api/hosts/claim-bonus-trial  { companyId }
 // Self-serve, hit from HostPanel once the host sees the offer on their own
-// dashboard. Only works while staff has bonusTrialOffer.active === true and
-// it hasn't been claimed yet. Extends from the current trialEndAt when the
-// trial is still running, or starts fresh from now if it already ended —
-// either way the company ends up on an active Professional trial for
-// durationDays more, same shape of update as startTrial above.
+// dashboard. Extends the plan they are on, or brings back the one that lapsed,
+// with the same modules and team (see buildFreeExtension).
 const claimBonusTrial = async (req, res, next) => {
   try {
-    const { companyId } = req.body || {};
+    const companyId = String(req.body?.companyId || "").trim();
     if (!companyId) return res.status(400).json({ message: "companyId is required" });
-    const normalizedCompanyId = String(companyId).trim();
 
-    const leadCompany = await HostLeadCompany.findOne({ companyId: normalizedCompanyId });
-    if (!leadCompany) {
-      return res.status(404).json({ message: "Host lead company not found" });
-    }
-    if (!leadCompany.bonusTrialOffer?.active || leadCompany.bonusTrialOffer?.claimedAt) {
-      return res.status(409).json({ message: "No bonus trial offer is available for this company." });
-    }
-
-    // Never let a bonus trial (a courtesy extension) overwrite a real paid
-    // subscription's planExpiryDate/isTrialing — that would let the
-    // downgrade cron later "expire" a paying customer as if it were a
-    // trial. Only companies currently on Basic, or already trialing, are
-    // eligible; a genuinely paid Professional/Custom workspace is not.
-    const hasActivePaidWorkspace = await Workspace.exists({
-      companyId: normalizedCompanyId,
-      selectedPlan: { $in: ["professional", "custom"] },
-      isTrialing: { $ne: true },
-      planStatus: "active",
-    });
-    if (hasActivePaidWorkspace) {
-      return res
-        .status(409)
-        .json({ message: "This company already has an active paid plan — the bonus trial doesn't apply." });
-    }
-
-    const durationDays = Number(leadCompany.bonusTrialOffer.durationDays) || 30;
+    // Atomic, so a double click can't add the days twice.
     const now = new Date();
-    const base =
-      leadCompany.isTrialActive && leadCompany.trialEndAt && new Date(leadCompany.trialEndAt) > now
-        ? new Date(leadCompany.trialEndAt)
-        : now;
-    const trialEndAt = new Date(base.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    const lead = await HostLeadCompany.findOneAndUpdate(
+      { companyId, "bonusTrialOffer.active": true, "bonusTrialOffer.claimedAt": null },
+      { $set: { "bonusTrialOffer.active": false, "bonusTrialOffer.claimedAt": now } },
+      { new: true },
+    );
+    if (!lead) {
+      return res.status(409).json({ message: "No free days offer is available for this company." });
+    }
+    const reopenOffer = () =>
+      HostLeadCompany.updateOne(
+        { _id: lead._id },
+        { $set: { "bonusTrialOffer.active": true, "bonusTrialOffer.claimedAt": null } },
+      );
 
-    leadCompany.trialStartAt = leadCompany.trialStartAt || now;
-    leadCompany.trialEndAt = trialEndAt;
-    leadCompany.isTrialActive = true;
-    leadCompany.hasUsedTrial = true;
-    leadCompany.subscriptionStatus = "trialing";
-    // Same reasoning as startTrial above — keeps a payment-link sent during
-    // this bonus trial from being mis-computed as changeType "initial".
-    leadCompany.plan = "professional";
-    leadCompany.bonusTrialOffer.active = false;
-    leadCompany.bonusTrialOffer.claimedAt = now;
-    await leadCompany.save();
+    try {
+      const units = await Workspace.find({ companyId, isDeleted: { $ne: true } }).lean();
+      if (!units.length || hasOpenEndedPlan(units)) {
+        await reopenOffer();
+        return res
+          .status(409)
+          .json({ message: units.length ? NO_END_DATE_MESSAGE : "This company has no units yet." });
+      }
 
-    // See startTrial above — computed per workspace, not once for the whole
-    // company, since each workspace can have its own business vertical.
-    const bonusTrialWorkspaces = await Workspace.find({ companyId: normalizedCompanyId }).select("_id businessTypes");
-    await Promise.all(
-      bonusTrialWorkspaces.map((workspace) =>
-        Workspace.updateOne(
-          { _id: workspace._id },
-          {
-            $set: {
-              selectedPlan: "professional",
-              planStatus: "active",
-              planExpiryDate: trialEndAt,
-              planExpiryWarningSentAt: null,
-              isTrialing: true,
-              enabledModuleIds: getDefaultEnabledModuleIdsForWorkspace("professional", workspace.businessTypes),
+      const { expiryDate, updates, plan, isTrial } = buildFreeExtension(units, {
+        now,
+        durationDays: lead.bonusTrialOffer.durationDays,
+      });
+
+      // Free days must also push back the next automatic card charge.
+      if (
+        lead.stripeSubscriptionId &&
+        !["past_due", "canceling", "canceled"].includes(lead.subscriptionStatus)
+      ) {
+        await stripe.subscriptions.update(lead.stripeSubscriptionId, {
+          trial_end: Math.floor(expiryDate.getTime() / 1000),
+          proration_behavior: "none",
+        });
+      }
+
+      await restoreTeamAccess(units, plan);
+      await Promise.all(
+        updates.map(({ _id, set }) => Workspace.updateOne({ _id }, { $set: set })),
+      );
+      const days = lead.bonusTrialOffer.durationDays;
+      const periodStart = new Date(expiryDate.getTime() - days * 24 * 60 * 60 * 1000);
+      const invoiceUrl = await createFreeDaysInvoice({
+        lead,
+        workspaceId: units[0]._id,
+        plan,
+        days,
+        periodStart,
+        periodEnd: expiryDate,
+      });
+      // trialEndAt is about to move, so a trial known only from the lead's own
+      // dates (no event, no card checkout) goes into the plan history first.
+      const isTrialUnrecorded =
+        isTrial &&
+        lead.trialStartAt &&
+        !(lead.planEvents || []).some((event) => event.type === "trial_started") &&
+        !(await PlanPaymentLink.exists({ companyId, changeType: "initial", amount: 0, status: "paid" }));
+      await HostLeadCompany.updateOne(
+        { _id: lead._id },
+        {
+          $set: {
+            plan,
+            ...(isTrial
+              ? {
+                  trialStartAt: lead.trialStartAt || now,
+                  trialEndAt: expiryDate,
+                  isTrialActive: true,
+                  hasUsedTrial: true,
+                  // Stripe owns this status while there is a subscription.
+                  ...(lead.stripeSubscriptionId ? {} : { subscriptionStatus: "trialing" }),
+                }
+              : { upgradeStatus: "active" }),
+          },
+          $push: {
+            planEvents: {
+              $each: [
+                ...(isTrialUnrecorded
+                  ? [
+                      {
+                        type: "trial_started",
+                        plan: "professional",
+                        at: lead.trialStartAt,
+                        periodStart: lead.trialStartAt,
+                        periodEnd: lead.trialEndAt,
+                      },
+                    ]
+                  : []),
+                {
+                  type: "free_days_claimed",
+                  plan,
+                  at: now,
+                  days,
+                  periodStart,
+                  periodEnd: expiryDate,
+                  invoiceUrl,
+                },
+              ],
             },
           },
-        ),
-      ),
-    );
+        },
+      );
 
-    return res.status(200).json({
-      message: "Bonus trial claimed",
-      trialEndAt,
-    });
+      return res.status(200).json({ message: "Free days added", plan, planExpiryDate: expiryDate, invoiceUrl });
+    } catch (error) {
+      await reopenOffer();
+      throw error;
+    }
   } catch (error) {
     next(error);
   }
@@ -1777,6 +1945,12 @@ const updateUpgradePaymentStatus = async (req, res, next) => {
             paidAt,
             customModuleIds,
             customPlanMonthlyPriceUsd,
+          });
+          company.planEvents.push({
+            type: "activated_by_staff",
+            plan: requestedPlan,
+            at: paidAt,
+            byEmail: req.userData?.email || "",
           });
         }
       }
@@ -2435,10 +2609,16 @@ const activateVerifiedBadgeForClaim = async ({
     request = created.data?.data;
   }
 
-  if (request?.status !== "approved") {
-    await client.patch(`/${request._id}/status`, { status: "approved" });
+  if (request.status === "approved") {
+    return {
+      activated: false,
+      reason: "the company already had an approved badge, so its current plan was kept.",
+    };
   }
-  return { activated: true };
+  const approved = (await client.patch(`/${request._id}/status`, { status: "approved" })).data;
+  return approved?.paymentStatus === "paid"
+    ? { activated: true }
+    : { activated: false, reason: "the free 3 months were already used, so the badge needs a payment." };
 };
 
 // Links ALL of a Nomads company's listings to a staff-selected Host Company —
@@ -2513,22 +2693,37 @@ const transferNomadListing = async (req, res, next) => {
 
     // Fold the listings the host had already added under their own companyId
     // into the linked company, so host + transferred listings sit under one
-    // companyId (listings, ownership checks and leads all key off it).
+    // companyId (listings, ownership checks and leads all key off it). Their
+    // verified badge moves too, and its auto-pay with it.
+    let merged;
     try {
-      await axios.patch(
+      ({ data: merged } = await axios.patch(
         `${NOMADS_COMPANY_API}/reassign-listings`,
         {
           fromCompanyId: hostLeadCompany.companyId,
           toCompanyId: normalizedNomadsCompanyId,
         },
         { headers: { "x-admin-api-key": process.env.NOMADS_ADMIN_API_KEY } },
-      );
+      ));
     } catch (error) {
       return res.status(502).json({
         message:
           error?.response?.data?.message ||
           "Couldn't merge the host's own listings into the company. Nothing was linked; please try again.",
       });
+    }
+
+    // Both had a badge request and only one was kept: the other must not go on
+    // charging. Before the link is saved, so a failure can simply be retried.
+    if (merged?.retiredRequestId) {
+      try {
+        await stopVerificationAutopay(merged.retiredRequestId);
+      } catch (error) {
+        console.error("Failed to stop the merged badge's auto-pay:", error.message);
+        return res.status(502).json({
+          message: "Couldn't stop the auto-pay of the badge that was merged. Please try linking again.",
+        });
+      }
     }
 
     hostLeadCompany.linkedNomadsCompanyId = normalizedNomadsCompanyId;
@@ -2609,7 +2804,7 @@ const transferNomadListing = async (req, res, next) => {
     // One approval covers both: a host's existing-listings request also
     // activates the verified badge (free for 3 months). A failure here must not
     // undo the link that already went through — it's reported in the message.
-    let badgeNote = "";
+    let badgeNote = merged?.badgeMoved ? " The host's verified badge request moved with it." : "";
     if (claimForBadge) {
       try {
         const result = await activateVerifiedBadgeForClaim({
@@ -2619,12 +2814,12 @@ const transferNomadListing = async (req, res, next) => {
           nomadsCompanyId: normalizedNomadsCompanyId,
           listings: await fetchNomadListings(normalizedNomadsCompanyId),
         });
-        badgeNote = result.activated
+        badgeNote += result.activated
           ? " Verified badge activated for 3 months."
           : ` Note: ${result.reason}`;
       } catch (error) {
         console.error("Failed to activate verified badge after claim approval:", error.message);
-        badgeNote =
+        badgeNote +=
           " Note: linked, but the verified badge couldn't be activated — do it from Company Verification Leads.";
       }
     }
@@ -3125,6 +3320,7 @@ const getExistingCompanyClaimDetail = async (req, res, next) => {
 };
 
 module.exports = {
+  updateHostCompanyAccess,
   getExistingCompanyClaims,
   getExistingCompanyClaimDetail,
   searchNomadCompaniesForClaim,

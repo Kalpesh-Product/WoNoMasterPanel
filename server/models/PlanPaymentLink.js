@@ -62,11 +62,19 @@ const planPaymentLinkSchema = new mongoose.Schema(
       default: null,
     },
     // initial = first-ever paid plan purchase; renewal = same plan renewing
-    // its monthly cycle; upgrade/downgrade = switched tier.
+    // its monthly cycle; upgrade/downgrade = switched tier; free_days = the $0
+    // invoice for free days claimed from WoNo.
     changeType: {
       type: String,
-      enum: ["initial", "renewal", "upgrade", "downgrade"],
+      enum: ["initial", "renewal", "upgrade", "downgrade", "free_days"],
       required: true,
+    },
+    // What this payment changed, saved just before it was applied:
+    // { fromPlan, unlockedModuleGroups: [{ section, modules }] }. Shown on
+    // HostPanel's success screens.
+    planChange: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
     },
     // Snapshot of the modules priced into this specific link — custom plan
     // only, null for professional.

@@ -4,6 +4,11 @@ const VerificationPaymentLink = require("../models/VerificationPaymentLink");
 const HostUser = require("../models/hostCompany/hostUser");
 const { sendMail } = require("../config/nodemailerConfig");
 const {
+  LIVE_AUTOPAY_STATUSES,
+  findAutopay,
+  getAutopayInfo,
+} = require("../services/verificationAutopayService");
+const {
   buildVerificationPaymentEmail,
   buildVerificationConfirmationEmail,
 } = require("../utils/emailTemplates");
@@ -31,6 +36,11 @@ const computeChangeType = (priorTier, newTier) => {
     ? "upgrade"
     : "downgrade";
 };
+
+// The first paid plan after the free 3 months is a renewal (not an
+// up/downgrade from the free "3m" stretch, which is not a purchased tier).
+const resolveChangeType = (request, tier) =>
+  request.isFreePeriod ? "renewal" : computeChangeType(request.activeTier, tier);
 
 // Mirrors D:\Nomads\backend\controllers\verificationControllers.js
 // computeExtendedExpiry — used here only to PREVIEW the new plan's
@@ -75,21 +85,41 @@ const nomadsAdminClient = axios.create({
   timeout: 15000,
 });
 
+const fetchVerificationRequest = async (nomadsRequestId) =>
+  (await nomadsAdminClient.get(`/${nomadsRequestId}`)).data.data;
+
+// The company's request, once staff have approved it. Throws with a status the
+// caller can answer with.
+const findApprovedRequest = async (companyId) => {
+  const { data } = await nomadsAdminClient.get("/", { params: { companyId } });
+  const request = data?.data?.[0];
+  if (!request) {
+    throw Object.assign(new Error("No verification request found for this company"), { status: 404 });
+  }
+  if (request.status !== "approved") {
+    throw Object.assign(new Error("Your verification request hasn't been approved yet."), { status: 400 });
+  }
+  return request;
+};
+
 // Shared by the HTTP route (admin send/resend/change-plan), the renewal
 // cron, and the internal self-serve endpoint the Nomads backend calls.
 const createAndSendVerificationPaymentLink = async ({ nomadsRequestId, tier }) => {
-  const {
-    data: { data: request },
-  } = await nomadsAdminClient.get(`/${nomadsRequestId}`);
+  const request = await fetchVerificationRequest(nomadsRequestId);
+
+  // Paying by hand on top of auto-pay would charge the host twice.
+  const autopay = await findAutopay(nomadsRequestId);
+  if (LIVE_AUTOPAY_STATUSES.includes(autopay?.status)) {
+    throw Object.assign(
+      new Error("Auto-pay is on for this badge, so there is nothing to pay by hand."),
+      { status: 409 },
+    );
+  }
 
   const amount = VERIFICATION_TIER_AMOUNTS_USD[tier];
   if (!amount) throw new Error("Invalid tier");
 
-  // The first paid plan after the free 3 months is a renewal (not an
-  // up/downgrade from the free "3m" stretch, which is not a purchased tier).
-  const changeType = request.isFreePeriod
-    ? "renewal"
-    : computeChangeType(request.activeTier, tier);
+  const changeType = resolveChangeType(request, tier);
   const isRenewal = changeType !== "initial";
   const { start: projectedStart, end: projectedEnd } = computeProjectedPeriod(
     request.verificationExpiresAt,
@@ -176,7 +206,7 @@ const sendVerificationPaymentLink = async (req, res) => {
       .status(200)
       .json({ message: "Payment link email sent successfully", ...result });
   } catch (error) {
-    const status = error.response?.status || 500;
+    const status = error.status || error.response?.status || 500;
     return res
       .status(status)
       .json({ message: error.response?.data?.message || error.message });
@@ -203,7 +233,7 @@ const createVerificationPaymentLinkInternal = async (req, res) => {
   } catch (error) {
     console.error("createVerificationPaymentLinkInternal failed:", error);
     return res
-      .status(500)
+      .status(error.status || 500)
       .json({ message: error.message || "Failed to create payment link" });
   }
 };
@@ -245,28 +275,14 @@ const payHostPanelVerification = async (req, res) => {
         .json({ message: "requestedTier must be one of 1m, 1y" });
     }
 
-    const { data } = await nomadsAdminClient.get("/", {
-      params: { companyId },
-    });
-    const request = data?.data?.[0];
-    if (!request) {
-      return res
-        .status(404)
-        .json({ message: "No verification request found for this company" });
-    }
-    if (request.status !== "approved") {
-      return res.status(400).json({
-        message: "Your verification request hasn't been approved yet.",
-      });
-    }
-
+    const request = await findApprovedRequest(companyId);
     const result = await createAndSendVerificationPaymentLink({
       nomadsRequestId: request._id,
       tier: requestedTier,
     });
     return res.status(200).json(result);
   } catch (error) {
-    const status = error.response?.status || 500;
+    const status = error.status || error.response?.status || 500;
     return res
       .status(status)
       .json({ message: error.response?.data?.message || error.message });
@@ -286,7 +302,10 @@ const getHostPanelVerificationStatus = async (req, res) => {
     const { data } = await nomadsAdminClient.get("/", {
       params: { companyId },
     });
-    return res.status(200).json({ data: data?.data?.[0] || null });
+    const request = data?.data?.[0];
+    return res.status(200).json({
+      data: request ? { ...request, autopay: await getAutopayInfo(request) } : null,
+    });
   } catch (error) {
     const status = error.response?.status || 500;
     return res
@@ -356,40 +375,15 @@ const handleVerificationPaymentWebhookEvent = async (session) => {
     (await VerificationPaymentLink.findOne({
       stripePaymentLinkId: session.payment_link,
     }));
-  if (!link || link.nomadsSyncedAt) return;
-
-  let verificationExpiresAt;
-  try {
-    const { data } = await nomadsAdminClient.post(
-      `/${link.nomadsRequestId}/mark-paid`,
-      {
-        tier: link.tier,
-        amountUsd: link.amount,
-        paidAt: link.paidAt,
-        paymentReference: session.id,
-      },
-    );
-    verificationExpiresAt = data?.data?.verificationExpiresAt;
-  } catch (error) {
-    console.error(
-      "Nomads mark-paid sync failed, will retry on next webhook redelivery:",
-      error.message,
-    );
-    return; // nomadsSyncedAt stays null so a Stripe retry tries again
-  }
+  if (!link) return;
 
   // Stripe created a real Invoice for this Checkout Session (invoice_creation
   // was enabled on the Payment Link) — fetch it so its PDF/hosted page can be
   // attached/linked in the confirmation email and shown in payment history.
-  let stripeInvoiceId = null;
-  let invoicePdfUrl = null;
-  let hostedInvoiceUrl = null;
-  if (session.invoice) {
+  let invoice = null;
+  if (session.invoice && !link.nomadsSyncedAt) {
     try {
-      const invoice = await stripe.invoices.retrieve(session.invoice);
-      stripeInvoiceId = invoice.id;
-      invoicePdfUrl = invoice.invoice_pdf || null;
-      hostedInvoiceUrl = invoice.hosted_invoice_url || null;
+      invoice = await stripe.invoices.retrieve(session.invoice);
     } catch (error) {
       console.error(
         "Failed to retrieve Stripe invoice for verification payment:",
@@ -398,6 +392,30 @@ const handleVerificationPaymentWebhookEvent = async (session) => {
       // Non-fatal — the confirmation email still sends without an invoice link.
     }
   }
+  await finalizeVerificationPayment(link, { paymentReference: session.id, invoice });
+};
+
+// Extends the badge in Nomads for a payment Stripe has taken, then emails the
+// invoice — once per payment, however often it is called. Shared by a payment
+// made by hand and an auto-pay charge. Throws when Nomads can't be reached:
+// nomadsSyncedAt stays null and the webhook asks Stripe to send the event again.
+const finalizeVerificationPayment = async (link, { paymentReference, invoice, minExpiresAt }) => {
+  if (link.nomadsSyncedAt) return;
+
+  const { data } = await nomadsAdminClient.post(
+    `/${link.nomadsRequestId}/mark-paid`,
+    {
+      tier: link.tier,
+      amountUsd: link.amount,
+      paidAt: link.paidAt,
+      paymentReference,
+      minExpiresAt,
+    },
+  );
+  const verificationExpiresAt = data?.data?.verificationExpiresAt;
+  const stripeInvoiceId = invoice?.id || null;
+  const invoicePdfUrl = invoice?.invoice_pdf || null;
+  const hostedInvoiceUrl = invoice?.hosted_invoice_url || null;
 
   const claimed = await VerificationPaymentLink.findOneAndUpdate(
     { _id: link._id, nomadsSyncedAt: null },
@@ -479,6 +497,13 @@ const handleVerificationPaymentWebhookEvent = async (session) => {
 };
 
 module.exports = {
+  VERIFICATION_TIER_AMOUNTS_USD,
+  VERIFICATION_TIER_LABELS,
+  resolveChangeType,
+  resolveHostPanelFrontendUrl,
+  findApprovedRequest,
+  fetchVerificationRequest,
+  finalizeVerificationPayment,
   sendVerificationPaymentLink,
   createVerificationPaymentLinkInternal,
   submitHostPanelVerificationRequest,

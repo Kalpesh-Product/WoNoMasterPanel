@@ -8,8 +8,11 @@ import {
     Building2,
     CalendarDays,
     CheckCircle2,
+    Clock,
     Eye,
     FileText,
+    Gift,
+    History,
     Layers,
     Pencil,
     X,
@@ -72,17 +75,72 @@ const FILTER_CLASS = (active) =>
 // read true for a while and make a failed payment look like an ongoing trial.
 // Always resolves to one of exactly 5 states — which plan tier (Basic/
 // Professional/Custom) is a separate concern, shown in its own Plan column.
+const isPlanExpired = (company) => {
+    const end = company?.planExpiryDate ? new Date(company.planExpiryDate) : null;
+    return Boolean(end && !Number.isNaN(end.getTime()) && end.getTime() < Date.now());
+};
+
+const isOnRunningPlan = (company) =>
+    ["professional", "custom"].includes(String(company?.selectedPlan || "").toLowerCase()) &&
+    ["active", "expiring_soon"].includes(company?.planStatus) &&
+    !isPlanExpired(company);
+
+const ENDING_SOON_DAYS = 7;
+
+// The cards on top of the page. A company can count in more than one (a trial
+// that also ends soon).
+const COMPANY_CARDS = [
+    {
+        label: "Total Companies",
+        matches: () => true,
+        icon: Building2,
+        accent: "border-l-slate-400",
+        labelClass: "text-slate-500",
+        iconClass: "bg-slate-50 text-slate-600",
+    },
+    {
+        label: "On Paid Plan",
+        matches: (company) => isOnRunningPlan(company) && !company.isTrialActive,
+        icon: CheckCircle2,
+        accent: "border-l-emerald-500",
+        labelClass: "text-emerald-600",
+        iconClass: "bg-emerald-50 text-emerald-600",
+    },
+    {
+        label: "On Trial",
+        matches: (company) => isOnRunningPlan(company) && Boolean(company.isTrialActive),
+        icon: CalendarDays,
+        accent: "border-l-blue-500",
+        labelClass: "text-blue-600",
+        iconClass: "bg-blue-50 text-blue-600",
+    },
+    {
+        label: `Ending in ${ENDING_SOON_DAYS} Days`,
+        matches: (company) =>
+            isOnRunningPlan(company) &&
+            Boolean(company.planExpiryDate) &&
+            new Date(company.planExpiryDate).getTime() - Date.now() <= ENDING_SOON_DAYS * 24 * 60 * 60 * 1000,
+        icon: Clock,
+        accent: "border-l-amber-500",
+        labelClass: "text-amber-600",
+        iconClass: "bg-amber-50 text-amber-600",
+    },
+    {
+        label: "Expired",
+        matches: isPlanExpired,
+        icon: Ban,
+        accent: "border-l-rose-500",
+        labelClass: "text-rose-600",
+        iconClass: "bg-rose-50 text-rose-600",
+    },
+];
+
 const getCurrentSubscriptionLabel = (company) => {
     const status = String(company?.subscriptionStatus || "").trim().toLowerCase();
 
     if (status === "past_due") return "Payment Failed";
 
-    // The Days Left column already shows this trial's remaining/total days
-    // (Workspace.planStartDate/planExpiryDate are set to the trial's own
-    // start/end while it's running) — no need to duplicate that math here.
-    if (company?.isTrialActive) return "Trial Active";
-
-    // The nightly downgrade cron (planExpiryDowngrade.js) clears
+    // The downgrade job (planExpiryDowngrade.js) clears
     // subscriptionStatus back to "" only when a trial lapsed without ever
     // reaching a real charge attempt (a failed attempt instead leaves
     // subscriptionStatus "past_due", caught above). So an empty status on
@@ -92,15 +150,36 @@ const getCurrentSubscriptionLabel = (company) => {
         return "Trial Expired";
     }
 
-    if (status === "canceled") return "Inactive";
+    // An expired plan is never "active" or "trial active", even if the
+    // stored flags were not cleared yet (see planExpiryDowngrade.js).
+    if (isPlanExpired(company)) {
+        if (company?.isTrialActive || status === "trialing" || company?.planStatus === "expiring_soon") {
+            return "Trial Expired";
+        }
+        return "Inactive";
+    }
+
+    // The Days Left column already shows this trial's remaining/total days
+    // (Workspace.planStartDate/planExpiryDate are set to the trial's own
+    // start/end while it's running) — no need to duplicate that math here.
+    if (company?.isTrialActive) return "Trial Active";
+
     if (status === "active" || status === "canceling" || status === "trialing") return "Active";
+
+    // A paid plan still inside its period is active even when no Stripe
+    // subscription status is stored (e.g. a yearly payment-link purchase), or
+    // after its card subscription was canceled.
+    if (company?.planStatus === "active" || company?.planStatus === "expiring_soon") {
+        return "Active";
+    }
 
     return "Inactive";
 };
 
 // Which tier is actually in effect right now — selectedPlan already prefers
 // the live Workspace value (see getHostLeadCompanies), so it reflects a
-// downgrade immediately, unlike the original signup-time `plan` field.
+// downgrade immediately, unlike the original signup-time `plan` field. An
+// expired plan still shows here during its grace days, because it still works.
 const getCurrentPlanLabel = (company) => {
     const planKey = String(company?.selectedPlan || company?.plan || "").trim().toLowerCase();
     if (!planKey) return "Not Assigned";
@@ -211,6 +290,10 @@ const HostCompanies = () => {
     const { auth } = useAuth();
     const [selectedCompany, setSelectedCompanyDetail] = useState(null);
     const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+    const [confirmDisable, setConfirmDisable] = useState(null);
+    const [freeDaysCompany, setFreeDaysCompany] = useState(null);
+    const [freeDays, setFreeDays] = useState("7");
+    const [historyCompany, setHistoryCompany] = useState(null);
     // Same behaviour as the Companies tab: remember this tab's last search and
     // filters, so opening a host company and coming back does not reset them.
     const [initialFilters] = useState(() => {
@@ -265,40 +348,67 @@ const HostCompanies = () => {
         });
     };
 
-    const { mutate: toggleCompanyStatus } = useMutation({
-        mutationFn: async ({ companyId, status }) => {
+    const { mutate: updateCompanyAccess } = useMutation({
+        mutationFn: async ({ companyId, isAccessDisabled }) => {
             const response = await axiosPrivate.patch(
-                `/api/admin/registration/${companyId}`,
-                { status },
+                `/api/hosts/host-companies/${companyId}/access`,
+                { isAccessDisabled },
             );
             return response.data;
         },
-        onMutate: async ({ companyId, status }) => {
+        onMutate: async ({ companyId, isAccessDisabled }) => {
             await queryClient.cancelQueries({ queryKey: ["hostCompaniesList"] });
             const previousCompanies = queryClient.getQueryData(["hostCompaniesList"]);
             queryClient.setQueryData(["hostCompaniesList"], (oldCompanies = []) =>
                 oldCompanies.map((company) =>
                     company.companyId === companyId
-                        ? { ...company, isRegistered: status }
+                        ? { ...company, isAccessDisabled }
                         : company,
                 ),
             );
             return { previousCompanies };
         },
         onSuccess: (data) => {
-            toast.success(data?.message || "COMPANY STATUS UPDATED");
+            toast.success(data?.message || "Company access updated");
             queryClient.invalidateQueries({ queryKey: ["hostCompaniesList"] });
         },
         onError: (error, _variables, context) => {
             if (context?.previousCompanies) {
                 queryClient.setQueryData(["hostCompaniesList"], context.previousCompanies);
             }
-            toast.error(error?.response?.data?.message || "Failed to update company status");
+            toast.error(error?.response?.data?.message || "Failed to update company access");
         },
         onSettled: () => {
             queryClient.invalidateQueries({ queryKey: ["hostCompaniesList"] });
         },
     });
+
+    const { mutate: saveFreeDaysOffer, isPending: isSavingFreeDays } = useMutation({
+        mutationFn: async ({ companyId, ...offer }) =>
+            (await axiosPrivate.patch(`/api/hosts/trial-companies/${companyId}/bonus-offer`, offer)).data,
+        onSuccess: (data) => {
+            toast.success(data?.message || "Free days offer updated");
+            setFreeDaysCompany(null);
+            queryClient.invalidateQueries({ queryKey: ["hostCompaniesList"] });
+            queryClient.invalidateQueries({ queryKey: ["trial-companies"] });
+        },
+        onError: (error) =>
+            toast.error(error?.response?.data?.message || "Failed to update the free days offer"),
+    });
+
+    const openFreeDays = (company) => {
+        setFreeDays(String((company.bonusTrialOffer?.active && company.bonusTrialOffer.durationDays) || 7));
+        setFreeDaysCompany(company);
+    };
+
+    // Disabling locks out a whole company, so it asks first; enabling does not.
+    const toggleCompanyAccess = (company) => {
+        if (company.isAccessDisabled) {
+            updateCompanyAccess({ companyId: company.companyId, isAccessDisabled: false });
+        } else {
+            setConfirmDisable(company);
+        }
+    };
 
     const userEmail = auth?.user?.email;
     const restrictedEmails = [
@@ -343,7 +453,7 @@ const HostCompanies = () => {
         refetchInterval: 15000,
     });
 
-    // Registered companies stay on top by default; the sort select lets staff
+    // Companies with access stay on top by default; the sort select lets staff
     // switch to alphabetical when they are looking for one company by name.
     const sortedCompanies = useMemo(() => {
         const list = [...companies];
@@ -355,8 +465,7 @@ const HostCompanies = () => {
             );
         }
         return list.sort((a, b) => {
-            if (a.isRegistered === b.isRegistered) return 0;
-            return a.isRegistered ? -1 : 1;
+            return Number(Boolean(a.isAccessDisabled)) - Number(Boolean(b.isAccessDisabled));
         });
     }, [companies, sortBy]);
 
@@ -370,7 +479,7 @@ const HostCompanies = () => {
         return sortedCompanies.filter((company) => {
             const matchesStatus =
                 statusFilter === "All" ||
-                (statusFilter === "Active" ? Boolean(company.isRegistered) : !company.isRegistered);
+                (statusFilter === "Active" ? !company.isAccessDisabled : Boolean(company.isAccessDisabled));
             const matchesPlan =
                 planFilter === "All" || getCurrentSubscriptionLabel(company) === planFilter;
             const matchesQuery =
@@ -391,13 +500,6 @@ const HostCompanies = () => {
         });
     }, [sortedCompanies, searchQuery, statusFilter, planFilter]);
 
-    const activeCount = useMemo(() => companies.filter((c) => c.isRegistered).length, [companies]);
-    const inactiveCount = useMemo(() => companies.filter((c) => !c.isRegistered).length, [companies]);
-    const onTrialCount = useMemo(
-        () => companies.filter((c) => c.isTrialActive).length,
-        [companies],
-    );
-
     if (isLoading) {
         return (
             <div className="p-2 lg:p-2.5 min-h-full text-[#0F172A] font-sans text-[12px]">
@@ -413,41 +515,6 @@ const HostCompanies = () => {
         return <div className="p-6 text-red-500">Failed to load companies.</div>;
     }
 
-    const statCards = [
-        {
-            label: "Total Companies",
-            value: companies.length,
-            icon: Building2,
-            accent: "border-l-slate-400",
-            labelClass: "text-slate-500",
-            iconClass: "bg-slate-50 text-slate-600",
-        },
-        {
-            label: "Active",
-            value: activeCount,
-            icon: CheckCircle2,
-            accent: "border-l-emerald-500",
-            labelClass: "text-emerald-600",
-            iconClass: "bg-emerald-50 text-emerald-600",
-        },
-        {
-            label: "Inactive",
-            value: inactiveCount,
-            icon: Ban,
-            accent: "border-l-rose-500",
-            labelClass: "text-rose-600",
-            iconClass: "bg-rose-50 text-rose-600",
-        },
-        {
-            label: "On Trial",
-            value: onTrialCount,
-            icon: CalendarDays,
-            accent: "border-l-amber-500",
-            labelClass: "text-amber-600",
-            iconClass: "bg-amber-50 text-amber-600",
-        },
-    ];
-
     return (
         <div className="p-2 lg:p-2.5 min-h-full text-[#0F172A] font-sans text-[12px]">
             <PageFrame>
@@ -459,27 +526,29 @@ const HostCompanies = () => {
                                 Host Companies
                             </h2>
                             <p className="text-xs font-pmedium text-slate-500 mt-1">
-                                Manage host company registrations, plans and module access.
+                                Manage host company access, plans and modules.
                             </p>
                         </div>
                     </div>
 
                     <div
                         data-tour="host-companies-stats"
-                        className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3 shrink-0"
+                        className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 mb-3 shrink-0"
                     >
-                        {statCards.map(({ label, value, icon: Icon, accent, labelClass, iconClass }) => (
+                        {COMPANY_CARDS.map(({ label, matches, icon: Icon, accent, labelClass, iconClass }) => (
                             <div
                                 key={label}
-                                className={`flex items-center justify-between rounded-[2rem] border border-slate-100 border-l-4 bg-white p-5 shadow-sm transition-all hover:shadow-md ${accent}`}
+                                className={`flex items-center justify-between rounded-[2rem] border border-slate-100 border-l-4 bg-white p-5 shadow-sm ${accent}`}
                             >
-                                <div className="min-w-0">
-                                    <p className={`text-[10px] font-pmedium uppercase tracking-widest mb-1 ${labelClass}`}>
+                                <div>
+                                    <p className={`mb-1 text-[10px] font-pmedium uppercase tracking-widest ${labelClass}`}>
                                         {label}
                                     </p>
-                                    <p className="text-[15px] font-pmedium text-slate-900">{value}</p>
+                                    <p className="text-[15px] font-pmedium text-slate-900">
+                                        {companies.filter(matches).length}
+                                    </p>
                                 </div>
-                                <div className={`shrink-0 rounded-2xl p-2 ${iconClass}`}>
+                                <div className={`rounded-2xl p-2 ${iconClass}`}>
                                     <Icon size={16} />
                                 </div>
                             </div>
@@ -498,10 +567,10 @@ const HostCompanies = () => {
                                 <select
                                     value={statusFilter}
                                     onChange={(event) => setStatusFilter(event.target.value)}
-                                    aria-label="Filter by registration status"
+                                    aria-label="Filter by access"
                                     className={FILTER_CLASS(statusFilter !== "All")}
                                 >
-                                    <option value="All">All status</option>
+                                    <option value="All">All access</option>
                                     <option value="Active">Active</option>
                                     <option value="Inactive">Inactive</option>
                                 </select>
@@ -600,15 +669,15 @@ const HostCompanies = () => {
                                 ),
                             },
                             {
-                                key: "registration",
-                                header: "Registration",
+                                key: "access",
+                                header: "Access",
                                 align: "center",
                                 render: (company, index) => (
                                     <span
-                                        data-tour={index === 0 ? "host-companies-registration-column" : undefined}
-                                        className={statusPillClass(company.isRegistered ? "Active" : "Inactive")}
+                                        data-tour={index === 0 ? "host-companies-access-column" : undefined}
+                                        className={statusPillClass(company.isAccessDisabled ? "Inactive" : "Active")}
                                     >
-                                        {company.isRegistered ? "Active" : "Inactive"}
+                                        {company.isAccessDisabled ? "Inactive" : "Active"}
                                     </span>
                                 ),
                             },
@@ -626,7 +695,7 @@ const HostCompanies = () => {
                             },
                             {
                                 key: "plan",
-                                header: "Plan",
+                                header: "Current Plan",
                                 minWidth: 140,
                                 render: (company) => (
                                     <span className="whitespace-nowrap font-pmedium text-slate-700">
@@ -705,21 +774,32 @@ const HostCompanies = () => {
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        toggleCompanyStatus({
-                                            companyId: company.companyId,
-                                            status: !company.isRegistered,
-                                        })
-                                    }
-                                    title={company.isRegistered ? "Mark as inactive" : "Mark as active"}
-                                    aria-label={
-                                        company.isRegistered
-                                            ? `Mark ${company.companyName || "company"} as inactive`
-                                            : `Mark ${company.companyName || "company"} as active`
-                                    }
-                                    className="rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-emerald-100 hover:text-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+                                    onClick={() => setHistoryCompany(company)}
+                                    title="Plan history"
+                                    aria-label={`Plan history of ${company.companyName || "company"}`}
+                                    className="rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-sky-100 hover:text-sky-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/40"
                                 >
-                                    {company.isRegistered ? <Ban size={14} /> : <CheckCircle2 size={14} />}
+                                    <History size={14} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => openFreeDays(company)}
+                                    title={company.bonusTrialOffer?.active ? "Free days offered, not claimed yet" : "Give free days"}
+                                    aria-label={`Give free days to ${company.companyName || "company"}`}
+                                    className={`rounded-lg p-2 transition hover:bg-violet-100 hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${company.bonusTrialOffer?.active ? "bg-violet-100 text-violet-700" : "bg-slate-100 text-slate-600"}`}
+                                >
+                                    <Gift size={14} />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => toggleCompanyAccess(company)}
+                                    title={company.isAccessDisabled ? "Enable access" : "Disable access"}
+                                    aria-label={`${company.isAccessDisabled ? "Enable" : "Disable"} access for ${company.companyName || "company"}`}
+                                    className={`rounded-lg bg-slate-100 p-2 text-slate-600 transition focus-visible:outline-none focus-visible:ring-2 ${company.isAccessDisabled
+                                        ? "hover:bg-emerald-100 hover:text-emerald-700 focus-visible:ring-emerald-500/40"
+                                        : "hover:bg-rose-100 hover:text-rose-700 focus-visible:ring-rose-500/40"}`}
+                                >
+                                    {company.isAccessDisabled ? <CheckCircle2 size={14} /> : <Ban size={14} />}
                                 </button>
                             </div>
                         )}
@@ -732,6 +812,165 @@ const HostCompanies = () => {
                     )}
                 </div>
             </PageFrame>
+
+            {confirmDisable ? (
+                <div
+                    className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+                    onClick={() => setConfirmDisable(null)}
+                >
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="disable-access-title"
+                        className="bg-white rounded-[2rem] max-w-md w-full shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 border border-white/70"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="p-5 sm:p-6 border-b border-slate-100 bg-rose-50/40 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <h2 id="disable-access-title" className="text-base lg:text-lg font-pmedium tracking-tight text-slate-800 truncate">
+                                    Disable access
+                                </h2>
+                                <p className="text-xs font-pmedium text-slate-500 mt-1 truncate">
+                                    {confirmDisable.companyName}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setConfirmDisable(null)}
+                                className="w-8 h-8 bg-white border border-slate-200 rounded-xl flex items-center justify-center text-slate-400 shadow-sm hover:text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+                        <div className="p-5 sm:p-6 space-y-5 bg-white">
+                            <p className="text-[12px] font-pmedium text-slate-600">
+                                All users and tenant employees of <strong>{confirmDisable.companyName}</strong> will
+                                be signed out of the Host Panel and can&apos;t log in until you enable access again.
+                                Its website, listings and billing are not affected.
+                            </p>
+                            <div className="flex justify-end gap-3">
+                                <button
+                                    type="button"
+                                    className="px-4 py-2.5 text-[11px] font-pmedium uppercase tracking-wider rounded-2xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all"
+                                    onClick={() => setConfirmDisable(null)}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    className="px-4 py-2.5 text-[11px] font-pmedium uppercase tracking-wider rounded-2xl bg-rose-600 text-white shadow-sm hover:bg-rose-700 active:scale-95 transition-all"
+                                    onClick={() => {
+                                        updateCompanyAccess({ companyId: confirmDisable.companyId, isAccessDisabled: true });
+                                        setConfirmDisable(null);
+                                    }}
+                                >
+                                    Disable
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            ) : null}
+
+            {historyCompany ? (
+                <PlanHistoryModal company={historyCompany} onClose={() => setHistoryCompany(null)} />
+            ) : null}
+
+            {freeDaysCompany ? (
+                <div
+                    className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+                    onClick={() => setFreeDaysCompany(null)}
+                >
+                    <form
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="free-days-title"
+                        className="bg-white rounded-[2rem] max-w-md w-full shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 border border-white/70"
+                        onClick={(event) => event.stopPropagation()}
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            saveFreeDaysOffer({
+                                companyId: freeDaysCompany.companyId,
+                                active: true,
+                                durationDays: Number(freeDays),
+                            });
+                        }}
+                    >
+                        <div className="p-5 sm:p-6 border-b border-slate-100 bg-violet-50/40 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                                <h2 id="free-days-title" className="text-base lg:text-lg font-pmedium tracking-tight text-slate-800 truncate">
+                                    Give free days
+                                </h2>
+                                <p className="text-xs font-pmedium text-slate-500 mt-1 truncate">
+                                    {freeDaysCompany.companyName}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                aria-label="Close"
+                                onClick={() => setFreeDaysCompany(null)}
+                                className="w-8 h-8 bg-white border border-slate-200 rounded-xl flex items-center justify-center text-slate-400 shadow-sm hover:text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+                        <div className="p-5 sm:p-6 space-y-5 bg-white">
+                            <p className="text-[12px] font-pmedium text-slate-600">
+                                Now on <strong>{getCurrentPlanLabel(freeDaysCompany)}</strong>, ends{" "}
+                                {formatDate(freeDaysCompany.planExpiryDate)}. The host sees a banner to claim the days.
+                                They extend the current plan, or bring back the plan that expired, with the same
+                                modules and team.
+                            </p>
+                            <label className="flex items-center gap-3 text-[12px] font-pmedium text-slate-700">
+                                Free days
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={365}
+                                    step={1}
+                                    required
+                                    autoFocus
+                                    value={freeDays}
+                                    onChange={(event) => setFreeDays(event.target.value)}
+                                    className="w-24 rounded-xl border border-slate-200 px-3 py-2 text-right text-[12px] font-pmedium"
+                                />
+                            </label>
+                            {freeDaysCompany.bonusTrialOffer?.active ? (
+                                <p className="text-[11px] font-pmedium text-violet-700">
+                                    {freeDaysCompany.bonusTrialOffer.durationDays} days are already offered and not claimed yet.
+                                </p>
+                            ) : freeDaysCompany.bonusTrialOffer?.claimedAt ? (
+                                <p className="text-[11px] font-pmedium text-slate-500">
+                                    Last claimed {freeDaysCompany.bonusTrialOffer.durationDays} days on{" "}
+                                    {formatDate(freeDaysCompany.bonusTrialOffer.claimedAt)}.
+                                </p>
+                            ) : null}
+                            <div className="flex justify-end gap-3">
+                                <button
+                                    type="button"
+                                    disabled={isSavingFreeDays}
+                                    className="px-4 py-2.5 text-[11px] font-pmedium uppercase tracking-wider rounded-2xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-all disabled:opacity-50"
+                                    onClick={() =>
+                                        freeDaysCompany.bonusTrialOffer?.active
+                                            ? saveFreeDaysOffer({ companyId: freeDaysCompany.companyId, active: false })
+                                            : setFreeDaysCompany(null)
+                                    }
+                                >
+                                    {freeDaysCompany.bonusTrialOffer?.active ? "Remove offer" : "Cancel"}
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isSavingFreeDays}
+                                    className="px-4 py-2.5 text-[11px] font-pmedium uppercase tracking-wider rounded-2xl bg-[#2563EB] text-white shadow-sm hover:bg-blue-700 active:scale-95 transition-all disabled:opacity-50"
+                                >
+                                    {freeDaysCompany.bonusTrialOffer?.active ? "Update offer" : "Offer free days"}
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            ) : null}
 
             {isViewModalOpen && selectedCompany ? (
                 <div className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm flex items-center justify-center z-50 p-3" onClick={() => { setIsViewModalOpen(false); setSelectedCompanyDetail(null); }}>
@@ -749,6 +988,9 @@ const HostCompanies = () => {
                                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                                         <span className={statusPillClass(selectedCompany.isRegistered ? "Active" : "Inactive")}>
                                             {selectedCompany.isRegistered ? "Registered" : "Not Registered"}
+                                        </span>
+                                        <span className={statusPillClass(selectedCompany.isAccessDisabled ? "Inactive" : "Active")}>
+                                            Access {selectedCompany.isAccessDisabled ? "Inactive" : "Active"}
                                         </span>
                                     </div>
                                 </div>
@@ -793,7 +1035,7 @@ const HostCompanies = () => {
                                 <h3 className="text-[10px] font-pmedium text-slate-500 uppercase tracking-widest border-b border-slate-100 pb-2 mb-3">Account Details</h3>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50/60 p-4 rounded-2xl border border-slate-100">
                                     <div>
-                                        <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Plan</p>
+                                        <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">Current Plan</p>
                                         <p className="text-[12px] font-pmedium text-slate-900">{getCurrentPlanLabel(selectedCompany)}</p>
                                     </div>
                                     <div>
@@ -880,6 +1122,133 @@ const HostCompanies = () => {
                     </div>
                 </div>
             ) : null}
+        </div>
+    );
+};
+
+const PLAN_EVENTS = {
+    joined: { title: (e) => (e.plan ? "Started on Basic Plan" : "Signed up, no unit yet"), dot: "bg-slate-400" },
+    trial_started: { title: () => "Free trial started", dot: "bg-blue-500" },
+    purchased: { title: (e) => `${PLAN_LABELS[e.plan]} purchased`, dot: "bg-emerald-500" },
+    renewal: { title: (e) => `${PLAN_LABELS[e.plan]} renewed`, dot: "bg-emerald-500" },
+    upgrade: { title: (e) => `Upgraded to ${PLAN_LABELS[e.plan]}`, dot: "bg-emerald-500" },
+    downgrade: { title: (e) => `Changed to ${PLAN_LABELS[e.plan]}`, dot: "bg-amber-500" },
+    activated_by_staff: { title: (e) => `${PLAN_LABELS[e.plan]} activated by WoNo`, dot: "bg-emerald-500" },
+    renewal_canceled: { title: () => "Auto renewal cancelled", dot: "bg-amber-500" },
+    free_days_offered: { title: (e) => `${e.days} free days offered by WoNo`, dot: "bg-violet-500" },
+    free_days_removed: { title: () => "Free days offer removed", dot: "bg-slate-400" },
+    free_days_claimed: { title: (e) => `${e.days} free days claimed`, dot: "bg-violet-500" },
+    expired: { title: (e) => `${PLAN_LABELS[e.plan] || "Plan"} expired`, dot: "bg-rose-500" },
+    moved_to_basic: { title: () => "Moved to Basic, only the founder can sign in", dot: "bg-rose-500" },
+};
+
+// Everything that happened to a company's plan, from first signup to now.
+const PlanHistoryModal = ({ company, onClose }) => {
+    const axiosPrivate = useAxiosPrivate();
+    const { data: timeline = [], isLoading, isError } = useQuery({
+        queryKey: ["hostCompanyPlanTimeline", company.companyId],
+        queryFn: async () =>
+            (await axiosPrivate.get(`/api/hosts/host-companies/${company.companyId}/plan-history`)).data.timeline,
+        staleTime: 0,
+    });
+    const subscription = getCurrentSubscriptionLabel(company);
+    const summary = [
+        ["Current plan", getCurrentPlanLabel(company)],
+        ["Subscription", <span key="status" className={statusPillClass(subscription)}>{subscription}</span>],
+        ["Plan dates", `${formatDate(company.planStartDate)} – ${formatDate(company.planExpiryDate)}`],
+        ["Days left", daysLeftLabel(company)],
+    ];
+
+    return (
+        <div
+            className="fixed inset-0 bg-[#0F172A]/40 backdrop-blur-sm flex items-center justify-center z-50 p-3"
+            onClick={onClose}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="plan-history-title"
+                className="bg-white rounded-[2rem] max-w-xl w-full max-h-[90vh] shadow-2xl overflow-hidden flex flex-col animate-in zoom-in-95 duration-200 border border-white/70"
+                onClick={(event) => event.stopPropagation()}
+            >
+                <div className="p-5 sm:p-6 border-b border-slate-100 bg-blue-50/30 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                        <h2 id="plan-history-title" className="text-base lg:text-lg font-pmedium tracking-tight text-slate-800 truncate">
+                            Plan history
+                        </h2>
+                        <p className="text-xs font-pmedium text-slate-500 mt-1 truncate">{company.companyName}</p>
+                    </div>
+                    <button
+                        type="button"
+                        autoFocus
+                        aria-label="Close"
+                        onClick={onClose}
+                        className="w-8 h-8 bg-white border border-slate-200 rounded-xl flex items-center justify-center text-slate-400 shadow-sm hover:text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+                    >
+                        <X size={16} />
+                    </button>
+                </div>
+
+                <div className="p-5 sm:p-6 space-y-5 overflow-y-auto">
+                    <div className="grid grid-cols-2 gap-4 bg-slate-50/60 p-4 rounded-2xl border border-slate-100">
+                        {summary.map(([label, value]) => (
+                            <div key={label}>
+                                <p className="text-[9px] text-slate-500 uppercase font-pmedium tracking-widest mb-1">{label}</p>
+                                <div className="text-[12px] font-pmedium text-slate-900">{value}</div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {isLoading ? (
+                        <p className="text-[12px] text-slate-400">Loading…</p>
+                    ) : isError ? (
+                        <p role="alert" className="text-[12px] text-rose-600">Failed to load the plan history.</p>
+                    ) : (
+                        <ol className="ml-1.5 border-l border-slate-200">
+                            {timeline.map((entry, index) => {
+                                const event = PLAN_EVENTS[entry.type];
+                                const details = [
+                                    entry.periodEnd &&
+                                        `${formatDate(entry.periodStart || entry.at)} – ${formatDate(entry.periodEnd)}`,
+                                    entry.amount > 0 && `$${entry.amount} ${entry.billingCycle || ""}`.trim(),
+                                    entry.byEmail && `by ${entry.byEmail}`,
+                                ].filter(Boolean);
+                                return (
+                                    <li key={`${entry.type}-${entry.at}-${index}`} className="relative pb-4 pl-5 last:pb-0">
+                                        <span
+                                            className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${event?.dot || "bg-slate-400"}`}
+                                        />
+                                        <div className="flex items-start justify-between gap-3">
+                                            <p className="text-[12px] font-pmedium text-slate-800">
+                                                {event ? event.title(entry) : formatLabel(entry.type)}
+                                            </p>
+                                            <p className="shrink-0 text-[11px] text-slate-500">{formatDate(entry.at)}</p>
+                                        </div>
+                                        {details.length || entry.invoiceUrl ? (
+                                            <p className="mt-0.5 text-[11px] text-slate-500 break-words">
+                                                {details.join(" · ")}
+                                                {entry.invoiceUrl ? (
+                                                    <>
+                                                        {details.length ? " · " : ""}
+                                                        <a
+                                                            href={entry.invoiceUrl}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-blue-600 hover:text-blue-700"
+                                                        >
+                                                            Invoice
+                                                        </a>
+                                                    </>
+                                                ) : null}
+                                            </p>
+                                        ) : null}
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    )}
+                </div>
+            </div>
         </div>
     );
 };

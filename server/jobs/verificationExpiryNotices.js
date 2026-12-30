@@ -1,6 +1,7 @@
 const schedule = require("node-schedule");
 const axios = require("axios");
 const { sendMail } = require("../config/nodemailerConfig");
+const { findAutopay } = require("../services/verificationAutopayService");
 const { buildVerificationExpiredEmail } = require("../utils/emailTemplates");
 
 const NOMADS_BASE_URL = String(
@@ -39,6 +40,8 @@ schedule.scheduleJob({ rule: "30 6 * * *", tz: "UTC" }, async () => {
     const { data } = await nomadsAdminClient.get("/expired-pending-notice");
     for (const request of data?.data || []) {
       try {
+        // The charge is only running late; "expired, renew now" would be wrong.
+        if ((await findAutopay(request._id))?.status === "active") continue;
         await sendMail({
           to: request.email,
           ...buildVerificationExpiredEmail({

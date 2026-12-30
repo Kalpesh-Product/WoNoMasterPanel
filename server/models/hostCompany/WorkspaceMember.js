@@ -50,6 +50,12 @@ const workspaceMemberSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // Turned off by the plan-expiry downgrade, not by the founder. A renewal
+    // turns these members back on (planExpiryService.restoreTeamAccess).
+    disabledByPlanExpiry: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true },
 );

@@ -1,8 +1,10 @@
 const schedule = require("node-schedule");
 const axios = require("axios");
 const { sendMail } = require("../config/nodemailerConfig");
+const { findAutopay } = require("../services/verificationAutopayService");
 const {
   buildVerificationRenewalReminderEmail,
+  buildVerificationAutopayEmail,
   formatLongDate,
 } = require("../utils/emailTemplates");
 
@@ -55,16 +57,28 @@ schedule.scheduleJob({ rule: "0 6 * * *", tz: "UTC" }, async () => {
     for (const request of data?.data || []) {
       try {
         const tier = request.activeTier || request.requestedTier;
-        await sendMail({
-          to: request.email,
-          ...buildVerificationRenewalReminderEmail({
-            customerName: request.fullName,
-            companyName: request.companyName,
-            tierLabel: VERIFICATION_TIER_LABELS[tier] || tier,
-            expiresOnLabel: formatLongDate(request.verificationExpiresAt),
-            manageUrl: buildManageUrl(request),
-          }),
-        });
+        const autopay = await findAutopay(request._id);
+        if (autopay?.status === "past_due") continue; // already told to fix the card
+        const email =
+          autopay?.status === "active"
+            ? buildVerificationAutopayEmail({
+                type: "upcoming",
+                customerName: request.fullName,
+                companyName: request.companyName,
+                tier: autopay.tier,
+                tierLabel: VERIFICATION_TIER_LABELS[autopay.tier],
+                amount: autopay.amount,
+                chargeDate: autopay.nextChargeAt,
+                manageUrl: buildManageUrl(request),
+              })
+            : buildVerificationRenewalReminderEmail({
+                customerName: request.fullName,
+                companyName: request.companyName,
+                tierLabel: VERIFICATION_TIER_LABELS[tier] || tier,
+                expiresOnLabel: formatLongDate(request.verificationExpiresAt),
+                manageUrl: buildManageUrl(request),
+              });
+        await sendMail({ to: request.email, ...email });
         await nomadsAdminClient.post(`/${request._id}/mark-reminder-sent`);
       } catch (itemError) {
         console.error(

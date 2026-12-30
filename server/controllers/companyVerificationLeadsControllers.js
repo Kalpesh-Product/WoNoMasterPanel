@@ -1,4 +1,5 @@
 const axios = require("axios");
+const { stopVerificationAutopay } = require("./verificationAutopayControllers");
 
 const NOMADS_BASE_URL = String(
   process.env.NOMADS_BASE_URL || "http://localhost:3000/api",
@@ -35,6 +36,8 @@ const getVerificationLeads = async (req, res) => {
 const updateVerificationLeadStatus = async (req, res) => {
   try {
     const { id } = req.params;
+    // First, so a rejected company is never left being charged.
+    if (req.body?.status === "rejected") await stopVerificationAutopay(id);
     const response = await nomadsAdminClient.patch(`/${id}/status`, req.body);
     return res.status(200).json(response.data);
   } catch (error) {

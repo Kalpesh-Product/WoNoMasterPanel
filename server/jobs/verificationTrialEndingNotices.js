@@ -1,6 +1,7 @@
 const schedule = require("node-schedule");
 const axios = require("axios");
 const { sendMail } = require("../config/nodemailerConfig");
+const { findAutopay } = require("../services/verificationAutopayService");
 const {
   buildVerificationTrialEndingEmail,
   formatLongDate,
@@ -37,6 +38,8 @@ schedule.scheduleJob({ rule: "15 6 * * *", tz: "UTC" }, async () => {
     });
     for (const request of data?.data || []) {
       try {
+        // Auto-pay carries on by itself; its own reminder goes out before the charge.
+        if ((await findAutopay(request._id))?.status === "active") continue;
         const daysLeft = Math.max(
           1,
           Math.ceil(

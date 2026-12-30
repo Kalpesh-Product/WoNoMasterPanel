@@ -1,9 +1,12 @@
 const schedule = require("node-schedule");
-const Workspace = require("../models/hostCompany/Workspace");
+const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY);
 const HostLeadCompany = require("../models/hostCompany/hostLeadCompany");
 const { sendMail } = require("../config/nodemailerConfig");
 const { buildPlanDowngradedEmail, buildTrialEndedEmail } = require("../utils/emailTemplates");
 const { getDefaultEnabledModuleIdsForPlan, buildCatalogIndex } = require("../config/hostWorkspaceModuleCatalog");
+const { findExpiredCompanies, downgradeWorkspaceToBasic } = require("../services/planExpiryService");
+const { startDuePeriods } = require("../services/planActivationService");
+const { handleSubscriptionInvoicePaid } = require("../controllers/planPaymentControllers");
 
 const PLAN_LABELS = { professional: "Professional Plan", custom: "Custom Plan" };
 
@@ -19,108 +22,79 @@ const resolveModulesLost = (plan) => {
   return lost;
 };
 
-// Daily at 07:00 UTC (offset from the 06:00 reminder job so the two don't
-// contend). Fires once planExpiryDate has actually passed with no renewal
-// payment — a successful renewal (planPaymentControllers.js
-// applyPaidPlanToWorkspace) always pushes planExpiryDate forward first, so a
-// paid workspace never matches this query. For a card-backed subscription
-// (startTrialCheckout), this is only a safety net — see the past_due gate
-// below — not the primary downgrade path.
-//
-// Downgrade mechanics: resolveIsUnlocked() in HostPanel's
-// workspaceModuleCatalog.ts unlocks any module id present in
-// enabledModuleIds REGARDLESS of selectedPlan, so flipping selectedPlan
-// alone would not actually lock anything — enabledModuleIds itself must be
-// pruned back to Basic's default set. preDowngradeEnabledModuleIds keeps a
-// snapshot so a later renewal can restore exactly what was there before,
-// nothing else on the workspace (tenants, bookings, finance data, etc.) is
-// touched.
-schedule.scheduleJob({ rule: "0 7 * * *", tz: "UTC" }, async () => {
+// Our copy of a subscription can be out of date when a webhook was missed, so
+// Stripe has the last word. Paid: the missed invoice is applied now, which
+// moves the expiry date. If Stripe can't be asked this throws and the company
+// is left alone until the next run.
+const isStillPaidAtStripe = async (subscriptionId) => {
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+    expand: ["latest_invoice"],
+  });
+  if (!["active", "trialing"].includes(subscription.status)) return false;
+  const invoice = subscription.latest_invoice;
+  if (invoice?.status === "paid" && invoice.billing_reason !== "subscription_create") {
+    await handleSubscriptionInvoicePaid(invoice, { notify: false });
+  }
+  return true;
+};
+
+// Every hour at :30, so one missed run doesn't leave an expired plan open for
+// another day (:30 keeps clear of the 06:00 reminder job). Moves a company to Basic once its plan ended more than
+// PLAN_GRACE_DAYS ago with no renewal, and turns off everyone but the founder.
+// Paying, or claiming free days, pushes planExpiryDate forward and undoes it.
+// Tenants, bookings, finance data etc. are never touched. See
+// services/planExpiryService.js for who counts as expired. Also starts the new
+// period of companies that renewed early.
+schedule.scheduleJob({ rule: "30 * * * *", tz: "UTC" }, async () => {
   try {
-    const now = new Date();
-
-    const workspaces = await Workspace.find({
-      selectedPlan: { $in: ["professional", "custom"] },
-      planExpiryDate: { $lt: now },
-    });
-
-    // Card-backed companies (started their trial through startTrialCheckout)
-    // are normally downgraded immediately by handleSubscriptionCanceled the
-    // moment Stripe confirms the subscription is truly over
-    // (customer.subscription.deleted) — this cron is only a safety net for
-    // them, for the case that event never arrives (e.g. the Stripe account
-    // is configured to mark a subscription "unpaid" instead of canceling
-    // it after exhausting retries). subscriptionStatus keyed by companyId
-    // below, so each workspace can be checked cheaply.
-    const cardBackedStatusByCompanyId = new Map(
-      (await HostLeadCompany.find({ stripeCustomerId: { $ne: "" } }).select("companyId subscriptionStatus").lean()).map(
-        (c) => [c.companyId, c.subscriptionStatus],
-      ),
-    );
-
-    for (const workspace of workspaces) {
+    await startDuePeriods();
+  } catch (error) {
+    console.error("Could not start early-renewed plan periods:", error.message);
+  }
+  try {
+    for (const { companyId, units, subscriptionId } of await findExpiredCompanies()) {
       try {
-        // Our planExpiryDate is only an ESTIMATE for a card-backed company
-        // (computed from freeTrialDurationDays, not Stripe's own billing
-        // cycle) — it can drift a day or two from when Stripe actually
-        // attempts the charge. Downgrading just because that estimate
-        // passed would risk locking out someone Stripe hasn't even tried
-        // to charge yet. Only act once a charge attempt has actually
-        // failed (subscriptionStatus "past_due", set by
-        // handleSubscriptionPaymentFailed) — otherwise wait for Stripe's
-        // own webhooks (invoice.paid extends the date; invoice.payment_failed
-        // sets past_due; customer.subscription.deleted downgrades directly).
-        if (cardBackedStatusByCompanyId.has(workspace.companyId)) {
-          if (cardBackedStatusByCompanyId.get(workspace.companyId) !== "past_due") continue;
-        }
-        const previousPlan = workspace.selectedPlan;
-        const wasTrialing = Boolean(workspace.isTrialing);
-        const modulesLost = resolveModulesLost(previousPlan);
-        const basicDefaultIds = getDefaultEnabledModuleIdsForPlan("basic");
+        if (subscriptionId && (await isStillPaidAtStripe(subscriptionId))) continue;
+        for (const unit of units) await downgradeWorkspaceToBasic(unit);
 
-        await Workspace.updateOne(
-          { _id: workspace._id },
-          {
-            $set: {
-              selectedPlan: "basic",
-              planStatus: "expired_downgraded",
-              enabledModuleIds: basicDefaultIds,
-              preDowngradeEnabledModuleIds: workspace.enabledModuleIds || [],
-              isTrialing: false,
-            },
-          },
-        );
+        const previousPlan = units.some((unit) => unit.selectedPlan === "custom")
+          ? "custom"
+          : "professional";
+        const wasTrialing = units.every((unit) => unit.isTrialing);
+        const modulesLost = resolveModulesLost(previousPlan);
+        const { businessName } = units[0];
 
         // hasUsedTrial is NOT touched here — it stays permanently true once a
         // trial has ever been claimed, so a company gets exactly one trial.
-        await HostLeadCompany.updateOne(
-          { companyId: workspace.companyId },
-          wasTrialing
-            ? { $set: { isTrialActive: false, subscriptionStatus: "" } }
-            : { $set: { upgradeStatus: "downgraded" } },
-        );
-
-        const lead = await HostLeadCompany.findOne({ companyId: workspace.companyId }).lean();
+        const lead = await HostLeadCompany.findOneAndUpdate(
+          { companyId },
+          {
+            $set: {
+              ...(subscriptionId ? { subscriptionStatus: "canceled", stripeSubscriptionId: "" } : {}),
+              ...(wasTrialing
+                ? { isTrialActive: false, subscriptionStatus: "" }
+                : { upgradeStatus: "downgraded" }),
+            },
+            $push: { planEvents: { type: "moved_to_basic", plan: previousPlan } },
+          },
+        ).lean();
         await sendMail({
           to: lead?.pocEmail,
           ...(wasTrialing
             ? buildTrialEndedEmail({
-                customerName: lead?.pocName || workspace.businessName,
-                companyName: workspace.businessName,
+                customerName: lead?.pocName || businessName,
+                companyName: businessName,
                 modulesLost,
               })
             : buildPlanDowngradedEmail({
-                customerName: lead?.pocName || workspace.businessName,
-                companyName: workspace.businessName,
-                previousPlanLabel: PLAN_LABELS[previousPlan] || previousPlan,
+                customerName: lead?.pocName || businessName,
+                companyName: businessName,
+                previousPlanLabel: PLAN_LABELS[previousPlan],
                 modulesLost,
               })),
         });
       } catch (itemError) {
-        console.error(
-          `Plan downgrade failed for workspace ${workspace._id}:`,
-          itemError.message,
-        );
+        console.error(`Plan downgrade failed for company ${companyId}:`, itemError.message);
       }
     }
   } catch (error) {
