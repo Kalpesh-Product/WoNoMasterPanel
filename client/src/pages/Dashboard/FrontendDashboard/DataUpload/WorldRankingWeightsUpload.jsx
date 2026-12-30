@@ -109,7 +109,7 @@ const formatCount = (value) => value ?? 0;
 const plural = (count, singular, pluralForm) =>
   `${count} ${count === 1 ? singular : pluralForm}`;
 
-const StatGrid = ({ items }) => (
+export const StatGrid = ({ items }) => (
   <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 sm:grid-cols-5">
     {items.map((item) => (
       <div key={item.label} className="px-3 py-3 text-center">
@@ -128,7 +128,7 @@ const StatGrid = ({ items }) => (
   </div>
 );
 
-const RowIssues = ({ rowErrors = [], notFound = [] }) => (
+export const RowIssues = ({ rowErrors = [], notFound = [] }) => (
   <>
     {notFound.length > 0 && (
       <div className="border-t border-amber-100 bg-amber-50/60 px-4 py-3">
@@ -479,7 +479,7 @@ const CommitPanel = ({ result }) => (
   </section>
 );
 
-const ErrorPanel = ({ message, rowErrors = [] }) => (
+export const ErrorPanel = ({ message, rowErrors = [] }) => (
   <section className="mt-3 overflow-hidden rounded-xl border border-rose-200 bg-rose-50/60">
     <div className="flex items-start gap-2 px-4 py-3">
       <X size={15} className="mt-0.5 shrink-0 text-rose-600" />

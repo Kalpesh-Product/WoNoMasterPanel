@@ -376,6 +376,7 @@ const UPLOAD_ACTION_TABS = {
   "upload-restaurant-logo": "Restaurant Logo Upload",
   "bulk-upload-restaurant-images": "Bulk Restaurant Images Upload",
   "destination-ranking-upload": "Destination Ranking Upload",
+  "destination-metrics-upload": "Destination Metrics Upload",
   "destination-add-upload": "Add Destination Data",
   "destination-reupload": "Reupload Destination Data",
 };

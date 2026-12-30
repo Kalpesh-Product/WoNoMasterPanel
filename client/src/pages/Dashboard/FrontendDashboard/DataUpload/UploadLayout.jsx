@@ -30,6 +30,7 @@ const UploadLayout = () => {
     { label: "Add Destination Data", path: "destination-add-upload", heading: "Add Destination Data", description: "Upload a new destination's business-listing workbook." },
     { label: "Reupload Destination Data", path: "destination-reupload", heading: "Reupload Destination Data", description: "Replace an already-uploaded destination's listings with a new file." },
     { label: "Destination Ranking Upload", path: "destination-ranking-upload", heading: "Destination Ranking Upload", description: "Monthly refresh of the global destination ranking's 10 scoring factors." },
+    { label: "Destination Metrics Upload", path: "destination-metrics-upload", heading: "Destination Metrics Upload", description: "Refresh the cost, internet speed, Safety Index and AQI values shown on destination cards — dry run first, then apply." },
     { label: "Listings Data Update", path: "listings-data-update", heading: "Listings Data Update", description: "Refresh ratings, review counts and inactive status for live nomad listings." },
     { label: "World Ranking Weights Upload", path: "world-ranking-weights-upload", heading: "World Ranking Weights Upload", description: "Preview and apply Algo 2.0 weight changes from a CSV — dry run first, then commit." },
     { label: "Visa Rules V2 Upload", path: "visa-rules-v2-upload", heading: "Visa Rules V2 Upload", description: "Import visa rules from a Requirement + Duration matrix — dry run first, then confirm." },

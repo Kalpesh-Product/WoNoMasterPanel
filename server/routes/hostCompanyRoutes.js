@@ -63,6 +63,7 @@ const {
   createWonoDestination,
   updateWonoDestination,
   bulkImportDestinationRanking,
+  bulkUpdateDestinationMetrics,
 } = require("../controllers/destinationDataControllers");
 const {
   getDestinationListingSummary,
@@ -168,6 +169,15 @@ router.post(
   setLogModule("Data Upload"),
   setLogAction("destination-ranking-upload", "Destination Ranking Upload"),
   bulkImportDestinationRanking,
+);
+router.post(
+  "/destination-metrics/bulk-update",
+  verifyJwt,
+  requireModuleAccess("dashboard.data-upload", "dashboard.data-upload.destination-metrics-upload"),
+  uploadSpreadsheets.single("file"),
+  setLogModule("Data Upload"),
+  setLogAction("destination-metrics-upload", "Destination Metrics Upload"),
+  bulkUpdateDestinationMetrics,
 );
 router.get("/destination-listings/summary", getDestinationListingSummary);
 router.get("/destination-listings/uploaded", getUploadedDestinations);

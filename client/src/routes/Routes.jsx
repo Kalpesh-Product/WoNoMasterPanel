@@ -180,6 +180,7 @@ import DestinationReuploadUpload from "../pages/Dashboard/FrontendDashboard/Data
 import DestinationRankingUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/DestinationRankingUpload";
 import ListingsDataUpdate from "../pages/Dashboard/FrontendDashboard/DataUpload/ListingsDataUpdate";
 import WorldRankingWeightsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/WorldRankingWeightsUpload";
+import DestinationMetricsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/DestinationMetricsUpload";
 import VisaRulesV2Upload from "../pages/Dashboard/FrontendDashboard/DataUpload/VisaRulesV2Upload";
 import ProductsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/ProductsUpload";
 import NewsUpload from "../pages/Dashboard/FrontendDashboard/DataUpload/NewsUpload";
@@ -451,6 +452,10 @@ export const routes = createBrowserRouter([
                       {
                         path: "world-ranking-weights-upload",
                         element: <WorldRankingWeightsUpload />,
+                      },
+                      {
+                        path: "destination-metrics-upload",
+                        element: <DestinationMetricsUpload />,
                       },
                       {
                         path: "visa-rules-v2-upload",

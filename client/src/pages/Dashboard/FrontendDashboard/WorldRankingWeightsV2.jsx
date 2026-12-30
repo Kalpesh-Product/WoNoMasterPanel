@@ -28,6 +28,8 @@ import {
 import {
   ALGO2_BASE_METRICS,
   FACTOR_SHORT_LABELS,
+  RAW_METRICS,
+  formatRawMetric,
   tierPillClass,
 } from "../../../constants/algo2Metrics";
 import { NOMADS_API_BASE_URL } from "../../../constants/api";
@@ -792,12 +794,13 @@ const WorldRankingWeightsV2 = () => {
 
               <p className="px-1 text-[10px] font-pmedium text-slate-400">
                 Ranks are recalculated on every attribute change from the 24 normalized base
-                weights — stored ranks are never reused for this view.
+                weights — stored ranks are never reused for this view. Cost / Month, Mbps, Safety
+                Index and AQI are display values for the website cards and never affect a score.
               </p>
               <DataTable
                 rows={filteredRows}
                 rowKey={(row) => row._id || `${row.dynamicRank}-${getDestinationName(row)}`}
-                minWidth={900}
+                minWidth={1250}
                 emptyText={
                   isError
                     ? "Could not load world ranking (Algo 2.0) data. Please verify World Ranking V2 API connectivity."
@@ -895,6 +898,12 @@ const WorldRankingWeightsV2 = () => {
                       </span>
                     ),
                   },
+                  ...RAW_METRICS.map(({ field, shortLabel }) => ({
+                    key: field,
+                    header: shortLabel,
+                    align: "center",
+                    render: (row) => formatRawMetric(field, row.rawMetrics?.[field]),
+                  })),
                 ]}
                 actionsHeader="Actions"
                 actions={(row, index) => (

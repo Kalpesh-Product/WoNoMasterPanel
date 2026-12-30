@@ -1,4 +1,5 @@
 const axios = require("axios");
+const FormData = require("form-data");
 const ExcelJS = require("exceljs");
 const { Readable } = require("stream");
 const HostCompany = require("../models/hostCompany/hostCompany");
@@ -1126,7 +1127,47 @@ const bulkImportDestinationRanking = async (req, res, next) => {
   }
 };
 
+// Nomads owns the destination records and does the validation; this only adds
+// the admin key, which must never reach the browser.
+const bulkUpdateDestinationMetrics = async (req, res) => {
+  if (!req.file) return res.status(400).json({ message: "Upload a .csv file." });
+
+  const adminKey = process.env.NOMADS_ADMIN_API_KEY;
+  if (!adminKey) {
+    return res.status(503).json({ message: "Destination metrics upload is not configured." });
+  }
+
+  const form = new FormData();
+  form.append("state-wise-weight-file", req.file.buffer, {
+    filename: req.file.originalname,
+    contentType: "text/csv",
+  });
+
+  try {
+    const { data } = await axios.post(
+      `${NOMADS_BASE_URL}/state-wise-weight-v2/bulk-update-raw-metrics`,
+      form,
+      {
+        params: { dryRun: req.query.dryRun === "true" },
+        headers: { ...form.getHeaders(), "x-admin-api-key": adminKey },
+        timeout: 60 * 1000,
+      },
+    );
+    return res.json(data);
+  } catch (error) {
+    const status = error.response?.status;
+    if (status === 400) return res.status(400).json(error.response.data);
+    console.error("Destination metrics upload failed:", status || error.message);
+    let message = "Nomads could not process the file. Try again.";
+    if (!status) message = "Could not reach the Nomads backend. Check that it is running, then retry.";
+    if (status === 401) message = "Nomads rejected the Master Panel credentials.";
+    if (status === 404) message = "The Nomads backend is missing this upload route. Deploy its latest code, then retry.";
+    return res.status(502).json({ message });
+  }
+};
+
 module.exports = {
+  bulkUpdateDestinationMetrics,
   getDestinationsData,
   getWonoDestinationAnalytics,
   createWonoDestination,

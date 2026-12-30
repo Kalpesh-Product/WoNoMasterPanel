@@ -92,6 +92,20 @@ export const ALGO2_BASE_METRICS = [
   },
 ];
 
+// Real-world values shown on the website's destination comparison cards. They
+// never feed a score or rank. `label` is the CSV header Nomads' importer reads.
+export const RAW_METRICS = [
+  { field: "monthlyLivingCostUsd", label: "Cost of Living ($)", shortLabel: "Cost / Month" },
+  { field: "broadbandDownloadMbps", label: "Internet Download Speed (Mbps)", shortLabel: "Mbps" },
+  { field: "safetyIndex", label: "Safety Index", shortLabel: "Safety Index" },
+  { field: "airQualityIndex", label: "AQI", shortLabel: "AQI" },
+];
+
+export const formatRawMetric = (field, value) => {
+  if (value === null || value === undefined) return "N/A";
+  return field === "monthlyLivingCostUsd" ? `$${Number(value).toLocaleString("en-US")}` : String(value);
+};
+
 export const FACTOR_SHORT_LABELS = Object.fromEntries(
   ALGO2_BASE_METRICS.map((metric) => [metric.field, metric.shortLabel]),
 );

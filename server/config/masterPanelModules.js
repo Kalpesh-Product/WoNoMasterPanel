@@ -34,6 +34,7 @@ const masterPanelModules = [
           { key: "destination-add-upload", label: "Add Destination Data" },
           { key: "destination-reupload", label: "Reupload Destination Data" },
           { key: "destination-ranking-upload", label: "Destination Ranking Upload" },
+          { key: "destination-metrics-upload", label: "Destination Metrics Upload" },
           { key: "listings-data-update", label: "Listings Data Update" },
           { key: "world-ranking-weights-upload", label: "World Ranking Weights Upload" },
           { key: "visa-rules-v2-upload", label: "Visa Rules V2 Upload" },
