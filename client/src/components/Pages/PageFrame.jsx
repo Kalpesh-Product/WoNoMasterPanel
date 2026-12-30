@@ -1,6 +1,8 @@
 import React from "react";
 
-const PageFrame = ({ children }) => {
+const PageFrame = ({ children, embedded = false }) => {
+  if (embedded) return <>{children}</>;
+
   return (
     // NOTE: the page-guide scope (data-tour="page-content") is applied once in
     // MainLayout around the routed <Outlet />, which already covers every page

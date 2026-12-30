@@ -9,7 +9,6 @@ const masterPanelModules = [
       { key: "dashboard.companies", label: "Companies" },
       { key: "dashboard.all-leads", label: "All Leads" },
       { key: "dashboard.contributor-leads", label: "Contributor Leads" },
-      { key: "dashboard.value-adds-leads", label: "Value Adds Leads" },
       {
         key: "dashboard.data-upload",
         label: "Data Upload",
@@ -76,6 +75,16 @@ const masterPanelModules = [
       { key: "hostpanel.module-access-logs", label: "Module Access Logs" },
       { key: "hostpanel.host-panel-logs", label: "Host Panel Logs" },
       { key: "hostpanel.host-panel-analytics", label: "Host Panel Analytics" },
+    ],
+  },
+  {
+    key: "partnerpanel",
+    label: "Partner Panel",
+    submenus: [
+      { key: "dashboard.value-adds-partner-leads", label: "Value Adds Partner Leads" },
+      { key: "dashboard.value-adds-leads", label: "Value Adds Leads" },
+      { key: "dashboard.onboarded-partners", label: "Value Adds Partners (New)" },
+      { key: "partnerpanel.plan-pricing", label: "Plan & Pricing" },
     ],
   },
 ];

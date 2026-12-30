@@ -157,6 +157,9 @@ import CompaniesRequestNomadListing from "../pages/Dashboard/FrontendDashboard/C
 import AddCompany from "../pages/Dashboard/FrontendDashboard/AddCompany";
 import AllLeads from "../pages/Dashboard/Leads/AllLeads";
 import ContributorLeads from "../pages/Dashboard/Leads/ContributorLeads";
+import ValueAddsPartnerLeads from "../pages/Dashboard/Leads/ValueAddsPartnerLeads";
+import ValueAddsPartnersNew from "../pages/Dashboard/ValueAddsPartnersNew/ValueAddsPartnersNew";
+import PartnerPlanPricing from "../pages/Dashboard/ValueAddsPartnersNew/PartnerPlanPricing";
 import SignupLeads from "../pages/Dashboard/Leads/SignupLeads";
 import PlanPricingSettings from "../pages/Dashboard/Leads/PlanPricingSettings";
 import CompanyVerificationLeads from "../pages/Dashboard/Leads/CompanyVerificationLeads";
@@ -253,7 +256,7 @@ import HostCompanyPlanHistory from "../pages/Dashboard/FrontendDashboard/HostCom
 import HostInvoices from "../pages/Dashboard/FrontendDashboard/HostInvoices";
 import UnitsManagement from "../pages/Dashboard/FrontendDashboard/UnitsManagement";
 import WebsiteCreditRequests from "../pages/Dashboard/FrontendDashboard/WebsiteCreditRequests";
-import HostSupportTickets from "../pages/Dashboard/FrontendDashboard/HostSupportTickets";
+import SupportTicketsWorkspace from "../pages/Dashboard/FrontendDashboard/SupportTicketsWorkspace";
 // import CustomerSupport from "../pages/Dashboard/CustomerSupport/CustomerSupport";
 
 import VisaCountries from "../pages/Dashboard/FrontendDashboard/VisaCountries";
@@ -323,6 +326,10 @@ export const routes = createBrowserRouter([
                     element: <PlanPricingSettings />,
                   },
                   {
+                    path: "partner-plan-pricing",
+                    element: <PartnerPlanPricing />,
+                  },
+                  {
                     path: "company-verification-leads",
                     element: <CompanyVerificationLeads />,
                   },
@@ -359,6 +366,14 @@ export const routes = createBrowserRouter([
                   {
                     path: "contributor-leads/:contributorLeadTab?",
                     element: <ContributorLeads />,
+                  },
+                  {
+                    path: "value-adds-partner-leads",
+                    element: <ValueAddsPartnerLeads />,
+                  },
+                  {
+                    path: "onboarded-partners",
+                    element: <ValueAddsPartnersNew />,
                   },
                   {
                     path: "value-adds-leads",
@@ -968,7 +983,7 @@ export const routes = createBrowserRouter([
                   // },
                   {
                     path: "support-tickets",
-                    element: <HostSupportTickets />,
+                    element: <SupportTicketsWorkspace />,
                   },
                   {
                     path: "chat",
