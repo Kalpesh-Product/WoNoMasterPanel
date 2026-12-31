@@ -13,12 +13,7 @@ const WorkscapeBooking = ({ open, onClose, service, item }) => (
         aria-modal="true"
         aria-label="Book a room"
       >
-        <button
-          type="button"
-          className="wks-modal-backdrop"
-          onClick={onClose}
-          aria-label="Close booking form"
-        />
+        <div className="wks-modal-backdrop" aria-hidden="true" />
         <motion.div
           className="wks-modal-panel"
           initial={{ y: 34, opacity: 0, scale: 0.98 }}

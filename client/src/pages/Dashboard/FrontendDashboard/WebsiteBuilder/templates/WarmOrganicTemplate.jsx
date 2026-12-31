@@ -1854,7 +1854,6 @@ const WarmOrganicTemplate = () => {
   }
       {t.selectedLeadProduct && !t.selectedDetailItem ? <div
     className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onClick={t.closeLeadModal}
   >
           <div
     className="w-full max-w-md rounded-3xl p-8"
@@ -1916,7 +1915,6 @@ const WarmOrganicTemplate = () => {
   }
       {t.reviewModalOpen ? <div
     className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onClick={() => t.setReviewModalOpen(false)}
   >
           <div
     className="w-full max-w-md rounded-3xl p-8"

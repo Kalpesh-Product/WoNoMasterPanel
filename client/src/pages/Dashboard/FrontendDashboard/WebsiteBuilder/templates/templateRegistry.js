@@ -21,6 +21,8 @@ const TulumTemplate = lazy(() => import("./tulum/TulumTemplate"));
 const GrindelwaldTemplate = lazy(() => import("./grindelwald/GrindelwaldTemplate"));
 const LodgeTemplate = lazy(() => import("./lodge/LodgeTemplate"));
 const OrchardTemplate = lazy(() => import("./orchard/OrchardTemplate"));
+const RealtyTemplate = lazy(() => import("./realty/RealtyTemplate"));
+const RealstoTemplate = lazy(() => import("./realsto/RealstoTemplate"));
 const DestinflowTemplate = lazy(() => import("./destinflow/DestinflowTemplate"));
 const CaliHostelTemplate = lazy(() => import("./caliHostel/CaliHostelTemplate"));
 const TastycTemplate = lazy(() => import("./tastyc/TastycTemplate"));
@@ -278,6 +280,34 @@ export const TEMPLATE_REGISTRY = {
             fg: "#666b73",
             accent: "#3ba7da",
             font: "'Cormorant Garamond', Georgia, serif",
+        },
+        recommendedFor: ["hostel"],
+        supportsBooking: true,
+    },
+    realty: {
+        id: "realty",
+        name: "Realty",
+        description: "Bright, photo-led hostel style: a bento photo hero, soft grey cards, pill buttons and a room list guests can filter. Inspired by Realty, works for any service.",
+        component: RealtyTemplate,
+        swatch: {
+            bg: "#ffffff",
+            fg: "#2c2c2c",
+            accent: "#2c2c2c",
+            font: "'Plus Jakarta Sans', sans-serif",
+        },
+        recommendedFor: ["hostel"],
+        supportsBooking: true,
+    },
+    realsto: {
+        id: "realsto",
+        name: "Realsto",
+        description: "Calm navy and lavender hostel style: a wide photo hero with a room finder, large room cards, rolling figures and steps over a photo. Inspired by Realsto, works for any service.",
+        component: RealstoTemplate,
+        swatch: {
+            bg: "#fdfdfd",
+            fg: "#030303",
+            accent: "#1a2767",
+            font: "'Urbanist', sans-serif",
         },
         recommendedFor: ["hostel"],
         supportsBooking: true,

@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { resolveTemplate } from "./templateRegistry";
-import TemplateIntroLoader from "./shared/TemplateIntroLoader";
+import TemplateIntroLoader, { replaysIntro } from "./shared/TemplateIntroLoader";
 import TemplateBackToTop from "./shared/TemplateBackToTop";
 
 // Shown while a lazily-loaded template's own JS chunk is still downloading
@@ -110,10 +111,12 @@ const WebsiteTemplateRenderer = () => {
   const previewOverride = new URLSearchParams(window.location.search).get("previewTemplate");
   const resolvedTemplate = resolveTemplate(previewOverride || themeVariant);
   const { component: TemplateComponent } = resolvedTemplate;
+  const replayIntro = replaysIntro(resolvedTemplate.id, useLocation().pathname);
   return (
     <Suspense fallback={<TemplateLoadingFallback />}>
       <TemplateIntroLoader
-        key={resolvedTemplate.id}
+        key={`${resolvedTemplate.id}:${replayIntro}`}
+        replay={replayIntro}
         themeVariant={resolvedTemplate.id}
         companyName={metadata.title}
       />

@@ -127,7 +127,7 @@ export const LeadFormPanel = ({ service, item, compact, defaultMode = "enquiry" 
 /** Modal wrapper — opened from cards and CTAs. */
 export const LeadModal = ({ open, onClose, service, item, }) => (<AnimatePresence>
     {open && service ? (<motion.div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="dialog" aria-modal="true" aria-label={service.profile.labels.leadTitle}>
-        <div className="absolute inset-0" style={{ background: "rgba(10,8,6,.6)", backdropFilter: "blur(4px)" }} onClick={onClose}/>
+        <div className="absolute inset-0" style={{ background: "rgba(10,8,6,.6)", backdropFilter: "blur(4px)" }}/>
         <motion.div initial={{ y: 40, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 30, opacity: 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} className="relative max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-[32px] p-6 sm:rounded-[32px] sm:p-8" style={{ background: "var(--t-bg)", color: "var(--t-text)" }}>
           <button type="button" onClick={onClose} aria-label="Close" className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full" style={{ background: "color-mix(in srgb, var(--t-text) 8%, transparent)" }}>
             {Icon.close()}

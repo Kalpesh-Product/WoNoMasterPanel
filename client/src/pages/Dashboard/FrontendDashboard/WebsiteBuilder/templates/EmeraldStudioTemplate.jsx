@@ -1904,7 +1904,6 @@ const EmeraldStudioTemplate = () => {
   }
       {t.selectedLeadProduct && !t.selectedDetailItem ? <div
     className="fixed inset-0 z-50 bg-[#2f4a70]/95 flex items-center justify-center px-6"
-    onClick={t.closeLeadModal}
   >
           <div
     className="bg-[#1f3556]/35/80 border border-white/25 rounded-2xl max-w-md w-full shadow-2xl p-8"
@@ -1974,7 +1973,6 @@ const EmeraldStudioTemplate = () => {
   }
       {t.reviewModalOpen ? <div
     className="fixed inset-0 z-50 bg-[#2f4a70]/95 flex items-center justify-center px-6"
-    onClick={() => t.setReviewModalOpen(false)}
   >
           <div
     className="bg-[#1f3556]/35/80 border border-white/25 rounded-2xl max-w-md w-full shadow-2xl p-8"

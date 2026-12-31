@@ -19,7 +19,7 @@ export const CoboxLeadModal = ({ open, onClose, service, item }) => {
                 if (event.key === "Escape")
                     onClose();
             }}>
-          <button className="cbx-modal-shade" tabIndex={-1} type="button" onClick={onClose} aria-label="Close"/>
+          <div className="cbx-modal-shade" aria-hidden="true" />
           <Motion.div className="cbx-modal-panel" initial={{ y: 44, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 26, opacity: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
             <button className="cbx-modal-close" ref={closeButton} type="button" onClick={onClose} aria-label="Close enquiry form">
               {CIcon.close()}

@@ -4,7 +4,7 @@ import { LeadFormPanel } from "../shared/TplLead";
 import { AromaImage } from "./AromaticaUI";
 export const AromaticaBooking = ({ open, onClose, service, item }) => (<AnimatePresence>
     {open && service ? (<motion.div className="aroma-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="dialog" aria-modal="true" aria-label="Reserve a table">
-        <button type="button" className="aroma-modal-backdrop" onClick={onClose} aria-label="Close reservation"/>
+        <div className="aroma-modal-backdrop" aria-hidden="true" />
         <motion.div className="aroma-modal-panel" initial={{ y: 42, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 24, opacity: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
           <button type="button" className="aroma-modal-close" onClick={onClose} aria-label="Close">
             ×

@@ -14,12 +14,7 @@ export const WorpaceLeadModal = ({ open, onClose, service, item }) => (
         role="dialog"
         aria-modal="true"
       >
-        <button
-          type="button"
-          className="wp-modal-backdrop"
-          onClick={onClose}
-          aria-label="Close"
-        />
+        <div className="wp-modal-backdrop" aria-hidden="true" />
         <motion.div
           className="wp-modal-panel"
           initial={{ y: 60, opacity: 0, scale: 0.975 }}

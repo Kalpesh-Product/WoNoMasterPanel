@@ -2029,7 +2029,6 @@ const FreshStudioTemplate = () => {
   }
       {t.selectedLeadProduct && !t.selectedDetailItem ? <div
     className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onClick={t.closeLeadModal}
   >
           <div
     className="w-full max-w-md rounded-[4px] bg-[var(--t-surface,#14141c)] p-8 shadow-xl"
@@ -2097,7 +2096,6 @@ const FreshStudioTemplate = () => {
   }
       {t.reviewModalOpen ? <div
     className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onClick={() => t.setReviewModalOpen(false)}
   >
           <div
     className="w-full max-w-md rounded-[4px] bg-[var(--t-surface,#14141c)] p-8 shadow-xl"

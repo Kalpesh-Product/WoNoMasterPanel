@@ -14,12 +14,7 @@ export const FlowspaceLeadModal = ({ open, onClose, service, item }) => (
         aria-modal="true"
         aria-label={service.profile.labels.leadTitle}
       >
-        <button
-          type="button"
-          className="fs-booking-backdrop"
-          onClick={onClose}
-          aria-label="Close booking form"
-        />
+        <div className="fs-booking-backdrop" aria-hidden="true" />
         <motion.div
           className="fs-booking-panel"
           initial={{ y: 34, opacity: 0, scale: 0.985 }}

@@ -5,7 +5,7 @@ import { Icon } from "../shared/TplUI";
 /** Booking/enquiry modal. The form itself is the shared lead form, styled by wavexTheme. */
 export const WavexBooking = ({ open, onClose, service, item }) => (<AnimatePresence>
     {open && service ? (<motion.div className="wx-modal" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} role="dialog" aria-modal="true" aria-label={service.profile.labels.leadTitle}>
-        <button type="button" className="wx-modal-backdrop" onClick={onClose} aria-label="Close booking form"/>
+        <div className="wx-modal-backdrop" aria-hidden="true" />
         <motion.div className="wx-modal-panel" initial={{ opacity: 0, y: 28, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 18, scale: 0.98 }} transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
           <button type="button" className="wx-modal-close" onClick={onClose} aria-label="Close booking form">
             {Icon.close(18)}

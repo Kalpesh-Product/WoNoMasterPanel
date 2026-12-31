@@ -23,12 +23,7 @@ export const BrixspaceBooking = ({ open, onClose, service, item }) => {
           aria-modal="true"
           aria-label={title}
         >
-          <button
-            type="button"
-            className="bx-modal-backdrop"
-            onClick={onClose}
-            aria-label={`Close ${title.toLowerCase()} form`}
-          />
+          <div className="bx-modal-backdrop" aria-hidden="true" />
           <motion.div
             className="bx-modal-panel"
             initial={{ y: 38, opacity: 0, scale: 0.975 }}
