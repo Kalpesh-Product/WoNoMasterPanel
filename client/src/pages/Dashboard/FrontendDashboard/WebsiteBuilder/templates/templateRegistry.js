@@ -25,6 +25,7 @@ const RealtyTemplate = lazy(() => import("./realty/RealtyTemplate"));
 const RealstoTemplate = lazy(() => import("./realsto/RealstoTemplate"));
 const FlexTemplate = lazy(() => import("./flex/FlexTemplate"));
 const SantaiTemplate = lazy(() => import("./santai/SantaiTemplate"));
+const Space128Template = lazy(() => import("./space128/Space128Template"));
 const DestinflowTemplate = lazy(() => import("./destinflow/DestinflowTemplate"));
 const CaliHostelTemplate = lazy(() => import("./caliHostel/CaliHostelTemplate"));
 const TastycTemplate = lazy(() => import("./tastyc/TastycTemplate"));
@@ -338,6 +339,20 @@ export const TEMPLATE_REGISTRY = {
             fg: "#0d0d0d",
             accent: "#eccbbb",
             font: "'Inter Tight', sans-serif",
+        },
+        recommendedFor: ["meeting"],
+        supportsBooking: true,
+    },
+    space128: {
+        id: "space128",
+        name: "Space 128",
+        description: "Bold orange, black and sand style built from squares: photos that assemble tile by tile, black name tabs, a highlighted sentence and a price list that works out the total for the hours you need. Inspired by Coworking 128, works for any service.",
+        component: Space128Template,
+        swatch: {
+            bg: "#ffffff",
+            fg: "#0b0b0b",
+            accent: "#ff8000",
+            font: "'Albert Sans', sans-serif",
         },
         recommendedFor: ["meeting"],
         supportsBooking: true,
