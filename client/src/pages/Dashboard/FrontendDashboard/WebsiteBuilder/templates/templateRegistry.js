@@ -24,6 +24,7 @@ const OrchardTemplate = lazy(() => import("./orchard/OrchardTemplate"));
 const RealtyTemplate = lazy(() => import("./realty/RealtyTemplate"));
 const RealstoTemplate = lazy(() => import("./realsto/RealstoTemplate"));
 const FlexTemplate = lazy(() => import("./flex/FlexTemplate"));
+const SantaiTemplate = lazy(() => import("./santai/SantaiTemplate"));
 const DestinflowTemplate = lazy(() => import("./destinflow/DestinflowTemplate"));
 const CaliHostelTemplate = lazy(() => import("./caliHostel/CaliHostelTemplate"));
 const TastycTemplate = lazy(() => import("./tastyc/TastycTemplate"));
@@ -323,6 +324,20 @@ export const TEMPLATE_REGISTRY = {
             fg: "#111111",
             accent: "#dd7659",
             font: "'Newsreader', serif",
+        },
+        recommendedFor: ["meeting"],
+        supportsBooking: true,
+    },
+    santai: {
+        id: "santai",
+        name: "Santai",
+        description: "Calm black and white style: very round photos sliding past a large centred name, soft gradient cards, a room picker and booking steps that fly off a pile as you scroll. Inspired by Santai Space, works for any service.",
+        component: SantaiTemplate,
+        swatch: {
+            bg: "#ffffff",
+            fg: "#0d0d0d",
+            accent: "#eccbbb",
+            font: "'Inter Tight', sans-serif",
         },
         recommendedFor: ["meeting"],
         supportsBooking: true,

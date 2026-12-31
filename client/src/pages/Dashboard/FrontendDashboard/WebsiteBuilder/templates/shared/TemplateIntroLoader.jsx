@@ -21,6 +21,7 @@ const LOADER_SPECS = {
   "cali-hostel": { label: "Cali Hostel", kicker: "Checking in", motif: "cali", bg: "#f2eadb", fg: "#171711", accent: "#e86d43", font: "'Instrument Serif', Georgia, serif" },
   orchard: { label: "Orchard Living", kicker: "Welcome home", motif: "lodge", bg: "#fafaf9", fg: "#353b41", accent: "#9aa88f", font: "'Outfit', sans-serif" },
   realty: { label: "Realty", kicker: "", motif: "realty", bg: "#2c2c2c", fg: "#ffffff", accent: "#ffffff", font: "'Plus Jakarta Sans', sans-serif", duration: 2800, revealAt: 1600, replayOnHome: true },
+  santai: { label: "Santai", kicker: "\\ Take your time /", motif: "santai", bg: "#ffffff", fg: "#0d0d0d", accent: "#eccbbb", font: "'Inter Tight', sans-serif", duration: 2300 },
   destinflow: { label: "DestinFlow", kicker: "Your stay is waiting", motif: "lodge", bg: "#ffffff", fg: "#666b73", accent: "#3ba7da", font: "'Cormorant Garamond', Georgia, serif" },
 };
 
@@ -69,6 +70,15 @@ const LOADER_CSS = String.raw`
   .til--realty::after{inset:calc(50% - 1px) 0 0;--til-split:100%}
   .til--realty .til-stage{z-index:1;overflow:hidden}.til--realty .til-kicker,.til--realty .til-symbol,.til--realty .til-progress{display:none}
   .til--realty .til-name{font-weight:600;font-size:clamp(26px,3vw,38px);line-height:1.3;letter-spacing:-.02em;animation:tilLift .6s cubic-bezier(.22,1,.36,1) .15s both,tilFade .3s ease 1.15s forwards}
+  .til--santai{animation:tilFocus .8s ease 1.5s both}.til--santai::before{animation:tilBreathe 1s ease both,tilFade .4s ease 1.4s forwards}
+  .til--santai .til-stage{animation:tilFade .35s ease 1.4s forwards}.til--santai .til-progress{display:none}
+  .til--santai .til-symbol{width:44px;height:74px}.til--santai .til-symbol i{width:20px;height:24px;border:2px solid var(--til-fg);background:none;animation:tilSprout .5s cubic-bezier(.22,1,.36,1) both}
+  .til--santai .til-symbol i:nth-child(1){left:21px;top:20px;width:2px;height:54px;border:0;background:var(--til-fg);transform-origin:bottom;animation:tilStem .7s ease both}
+  .til--santai .til-symbol i:nth-child(2){left:22px;top:36px;border-radius:100% 0;transform-origin:0 100%;animation-delay:.3s}.til--santai .til-symbol i:nth-child(3){left:2px;top:20px;border-radius:0 100%;transform-origin:100% 100%;animation-delay:.45s}.til--santai .til-symbol i:nth-child(4){left:22px;top:2px;border-radius:100% 0;transform-origin:0 100%;animation-delay:.6s}
+  .til--santai .til-name{font-weight:400;font-size:clamp(44px,6vw,88px);line-height:1.05;letter-spacing:-.055em;animation:tilSharpen .9s .25s ease both}
+  .til--santai .til-kicker{order:1;margin:18px 0 0;font-weight:400;font-size:16px;letter-spacing:0;text-transform:none;opacity:1;animation-delay:.6s}
+  @keyframes tilFocus{from{backdrop-filter:blur(26px)}to{background:transparent;backdrop-filter:blur(0)}}@keyframes tilStem{from{transform:scaleY(0)}}@keyframes tilSprout{from{transform:scale(0)}}@keyframes tilSharpen{from{opacity:0;filter:blur(16px)}}
+  @media (min-width:900px){.til--santai .til-symbol{zoom:1.4}}
   @keyframes tilSplit{to{transform:translateY(var(--til-split,-100%))}}@keyframes tilLift{from{transform:translateY(110%)}to{transform:none}}@keyframes tilFade{to{opacity:0}}
   @keyframes tilExit{to{opacity:0;visibility:hidden}}@keyframes tilBreathe{0%{transform:scale(.75);opacity:0}100%{transform:scale(1);opacity:1}}@keyframes tilRise{from{opacity:0;transform:translateY(13px)}to{opacity:1;transform:none}}@keyframes tilProgress{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes tilLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}@keyframes tilDot{from{transform:scale(0)}to{transform:scale(1)}}@keyframes tilRing{from{opacity:.8;transform:scale(.45)}to{opacity:0;transform:scale(1)}}@keyframes tilLeaf{from{opacity:0;transform:scale(.25) rotate(-18deg)}to{opacity:1}}@keyframes tilTravel{from{left:0}to{left:64px}}@keyframes tilStamp{0%{opacity:0;transform:scale(1.45) rotate(-8deg)}65%{opacity:1;transform:scale(.94) rotate(-8deg)}100%{transform:scale(1) rotate(-8deg)}}@keyframes tilDoor{from{transform:scaleX(1)}to{transform:scaleX(.18)}}@keyframes tilTurn{from{opacity:0;transform:rotate(-70deg) scale(.55)}to{opacity:1;transform:none}}@keyframes tilTile{from{opacity:0;transform:translateY(12px) scale(.8)}to{opacity:1;transform:none}}@keyframes tilHand{from{transform:rotate(-140deg)}to{transform:rotate(30deg)}}@keyframes tilGem{0%{opacity:0;transform:rotate(-25deg) scale(.65)}70%{opacity:1;transform:rotate(4deg) scale(1.05)}100%{transform:none}}
   @media (prefers-reduced-motion:reduce){.template-intro-loader,.template-intro-loader::before,.template-intro-loader::after,.template-intro-loader *{animation:none!important}.template-intro-loader{opacity:1}.til-progress i{transform:none}}
