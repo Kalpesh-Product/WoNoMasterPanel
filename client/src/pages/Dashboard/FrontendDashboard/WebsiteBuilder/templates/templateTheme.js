@@ -41,6 +41,7 @@ export const THEME_DEFAULTS = {
     orchard: { bg: "#fafaf9", text: "#6e6b68", accent: "#353b41", surfaceUp: true },
     realty: { bg: "#ffffff", text: "#2c2c2c", accent: "#2c2c2c", surfaceUp: true },
     realsto: { bg: "#fdfdfd", text: "#030303", accent: "#1a2767", surfaceUp: true },
+    flex: { bg: "#ffffff", text: "#111111", accent: "#dd7659", surfaceUp: true },
     destinflow: { bg: "#ffffff", text: "#666b73", accent: "#3ba7da", surfaceUp: true },
     "cali-hostel": { bg: "#f2eadb", text: "#171711", accent: "#e86d43", surfaceUp: true },
     haven: { bg: "#f4f1ea", text: "#26312b", accent: "#5b7f6a", surfaceUp: true },

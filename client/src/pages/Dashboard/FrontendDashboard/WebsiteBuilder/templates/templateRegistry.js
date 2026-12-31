@@ -23,6 +23,7 @@ const LodgeTemplate = lazy(() => import("./lodge/LodgeTemplate"));
 const OrchardTemplate = lazy(() => import("./orchard/OrchardTemplate"));
 const RealtyTemplate = lazy(() => import("./realty/RealtyTemplate"));
 const RealstoTemplate = lazy(() => import("./realsto/RealstoTemplate"));
+const FlexTemplate = lazy(() => import("./flex/FlexTemplate"));
 const DestinflowTemplate = lazy(() => import("./destinflow/DestinflowTemplate"));
 const CaliHostelTemplate = lazy(() => import("./caliHostel/CaliHostelTemplate"));
 const TastycTemplate = lazy(() => import("./tastyc/TastycTemplate"));
@@ -310,6 +311,20 @@ export const TEMPLATE_REGISTRY = {
             font: "'Urbanist', sans-serif",
         },
         recommendedFor: ["hostel"],
+        supportsBooking: true,
+    },
+    flex: {
+        id: "flex",
+        name: "Flex",
+        description: "Elegant meeting room style: a light serif over a dark photo, clay bands, a mustard quote panel and a room search that fills in the booking form. Inspired by Flex by Grosvenor, works for any service.",
+        component: FlexTemplate,
+        swatch: {
+            bg: "#ffffff",
+            fg: "#111111",
+            accent: "#dd7659",
+            font: "'Newsreader', serif",
+        },
+        recommendedFor: ["meeting"],
         supportsBooking: true,
     },
     haven: {
