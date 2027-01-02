@@ -26,6 +26,7 @@ const RealstoTemplate = lazy(() => import("./realsto/RealstoTemplate"));
 const FlexTemplate = lazy(() => import("./flex/FlexTemplate"));
 const SantaiTemplate = lazy(() => import("./santai/SantaiTemplate"));
 const Space128Template = lazy(() => import("./space128/Space128Template"));
+const HouseMarketTemplate = lazy(() => import("./housemarket/HouseMarketTemplate"));
 const DestinflowTemplate = lazy(() => import("./destinflow/DestinflowTemplate"));
 const CaliHostelTemplate = lazy(() => import("./caliHostel/CaliHostelTemplate"));
 const TastycTemplate = lazy(() => import("./tastyc/TastycTemplate"));
@@ -355,6 +356,20 @@ export const TEMPLATE_REGISTRY = {
             font: "'Albert Sans', sans-serif",
         },
         recommendedFor: ["meeting"],
+        supportsBooking: true,
+    },
+    housemarket: {
+        id: "housemarket",
+        name: "HouseMarket",
+        description: "Clean white and charcoal style with wide rounded photos: a search pill that narrows rooms by type, must-haves and budget, white fact cards on every photo, steps that change the picture and lights that come on as you scroll. Inspired by HouseMarket, works for any service.",
+        component: HouseMarketTemplate,
+        swatch: {
+            bg: "#ffffff",
+            fg: "#212121",
+            accent: "#212121",
+            font: "'Manrope', sans-serif",
+        },
+        recommendedFor: ["hostel"],
         supportsBooking: true,
     },
     haven: {
